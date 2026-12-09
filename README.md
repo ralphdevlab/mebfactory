@@ -110,8 +110,9 @@ CLOUDINARY_API_SECRET=...
 ADMIN_EMAILS=a@example.com,b@example.com   # optional, comma-separated
 ADMIN_EMAIL=you@example.com                # optional, legacy single address
 
-Admin access: anyone with `role = "admin"` in the database, any
-`@mebfactory.com` address, or an address in `ADMIN_EMAILS` / `ADMIN_EMAIL`.
+Admin access: anyone with `role = "admin"` in the database, or an address
+in `ADMIN_EMAILS` / `ADMIN_EMAIL`. Email domain alone never grants admin, and
+`@mebfactory.com` addresses can't self-register.
 Existing admins can promote/demote other users from Admin -> Customers
 without touching env vars or redeploying.
 ADMIN_EMAIL=your@email.com

@@ -583,7 +583,7 @@ interface Customer {
   role: string
   createdAt: string
   isAdmin: boolean
-  // Admin via @mebfactory.com or ADMIN_EMAILS/ADMIN_EMAIL - not something the
+  // Admin via the ADMIN_EMAILS/ADMIN_EMAIL env vars - not something the
   // role toggle can take away.
   adminByEmail: boolean
 }
@@ -691,7 +691,7 @@ function CustomersTab() {
                           </button>
                         )
                       ) : c.adminByEmail ? (
-                        <span className="text-xs text-[#8A8A8A]" title="Admin through an email rule (domain or ADMIN_EMAILS)">
+                        <span className="text-xs text-[#8A8A8A]" title="Admin through the ADMIN_EMAILS server setting">
                           Admin via email
                         </span>
                       ) : (

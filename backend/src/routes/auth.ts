@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { requireAuth, AuthRequest } from "../middleware/auth";
-import { isAdminUser } from "../lib/admin";
+import { isAdminUser, isReservedEmail } from "../lib/admin";
 
 const router = Router();
 
@@ -39,6 +39,11 @@ router.post("/register", async (req, res) => {
 
     if (!email || !password) {
       return res.status(400).json({ error: "Email and password are required" });
+    }
+
+    // Generic on purpose: don't reveal that the domain is reserved.
+    if (isReservedEmail(String(email))) {
+      return res.status(400).json({ error: "Unable to create an account with this email" });
     }
 
     const existing = await prisma.user.findUnique({ where: { email } });
