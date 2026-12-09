@@ -1,7 +1,8 @@
 import { Router } from "express";
 import prisma from "../lib/prisma";
-import { requireAuth } from "../middleware/auth";
+import { requireAuth, AuthRequest } from "../middleware/auth";
 import { requireAdmin } from "../middleware/admin";
+import { isAdminByEmail, isAdminUser } from "../lib/admin";
 
 const router = Router();
 
@@ -46,6 +47,64 @@ router.get("/customers", async (req, res) => {
       orderBy: { createdAt: "desc" },
     });
     res.json(users);
+  } catch (err) {
+    res.status(500).json({ error: "Something went wrong" });
+  }
+});
+
+router.get("/users", async (req, res) => {
+  try {
+    const users = await prisma.user.findMany({
+      select: { id: true, email: true, firstName: true, lastName: true, role: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json(
+      users.map((u) => ({
+        ...u,
+        isAdmin: isAdminUser(u),
+        // Admin through an email rule (domain / env var) rather than the
+        // role column - the role toggle can't revoke that.
+        adminByEmail: isAdminByEmail(u.email),
+      }))
+    );
+  } catch (err) {
+    res.status(500).json({ error: "Something went wrong" });
+  }
+});
+
+router.patch("/users/:id/role", async (req: AuthRequest, res) => {
+  try {
+    const { role } = req.body ?? {};
+    if (role !== "admin" && role !== "user") {
+      return res.status(400).json({ error: 'role must be "admin" or "user"' });
+    }
+
+    const id = String(req.params.id);
+    const target = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, role: true } });
+    if (!target) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    if (role === "user") {
+      if (target.id === req.userId) {
+        return res.status(400).json({ error: "You can't remove your own admin role" });
+      }
+
+      // Would anyone still be an admin after this change?
+      const all = await prisma.user.findMany({ select: { id: true, email: true, role: true } });
+      const remaining = all.filter((u) => isAdminUser(u.id === target.id ? { ...u, role: "user" } : u));
+      if (remaining.length === 0) {
+        return res.status(400).json({ error: "The last remaining admin can't be demoted" });
+      }
+    }
+
+    const updated = await prisma.user.update({
+      where: { id },
+      data: { role },
+      select: { id: true, email: true, firstName: true, lastName: true, role: true, createdAt: true },
+    });
+
+    res.json({ ...updated, isAdmin: isAdminUser(updated), adminByEmail: isAdminByEmail(updated.email) });
   } catch (err) {
     res.status(500).json({ error: "Something went wrong" });
   }

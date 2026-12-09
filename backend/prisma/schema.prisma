@@ -13,6 +13,9 @@ model User {
   password  String
   firstName String?
   lastName  String?
+  // "admin" grants access to /api/admin; anything else is a regular user.
+  // Admin can also come from the email rules in src/lib/admin.ts.
+  role      String   @default("user")
   createdAt DateTime @default(now())
   orders    Order[]
   cart      CartItem[]

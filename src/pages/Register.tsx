@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Button from '../components/Button'
 import FormField from '../components/FormField'
 import { useAuth } from '../context/AuthContext'
@@ -7,6 +7,9 @@ import { useAuth } from '../context/AuthContext'
 export default function Register() {
   const { register } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const redirectParam = searchParams.get('redirect')
+  const redirectTo = redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/'
 
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
@@ -21,7 +24,7 @@ export default function Register() {
     setSubmitting(true)
     try {
       await register(email, password, firstName, lastName)
-      navigate('/')
+      navigate(redirectTo, { replace: true })
     } catch {
       setError('Could not create an account with those details.')
     } finally {
@@ -57,7 +60,7 @@ export default function Register() {
 
       <p className="mt-6 text-sm font-normal text-muted">
         Already have an account?{' '}
-        <Link to="/login" className="text-ink underline">
+        <Link to={redirectParam ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'} className="text-ink underline">
           Log In
         </Link>
       </p>

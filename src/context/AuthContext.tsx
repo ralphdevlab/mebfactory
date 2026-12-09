@@ -10,6 +10,8 @@ interface AuthResponse {
 
 interface AuthContextValue {
   user: User | null
+  // Mirrors the backend's isAdmin flag from /api/auth/me (and login/register).
+  isAdmin: boolean
   // True only while the initial "is there a valid token already?" check is
   // in flight, so consumers (e.g. the Navbar) can avoid flashing a
   // logged-out state for a split second before that check resolves.
@@ -73,7 +75,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(updated)
   }
 
-  const value: AuthContextValue = { user, loading, login, register, logout, updateProfile }
+  const isAdmin = !!user?.isAdmin
+
+  const value: AuthContextValue = { user, isAdmin, loading, login, register, logout, updateProfile }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

@@ -3,8 +3,31 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { requireAuth, AuthRequest } from "../middleware/auth";
+import { isAdminUser } from "../lib/admin";
 
 const router = Router();
+
+const USER_SELECT = { id: true, email: true, firstName: true, lastName: true, role: true, createdAt: true } as const;
+
+// The shape every auth endpoint returns: never the password hash, always the
+// computed isAdmin flag so the frontend doesn't need its own admin rules.
+function publicUser(user: {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  role: string;
+  createdAt: Date;
+}) {
+  return {
+    id: user.id,
+    email: user.email,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    createdAt: user.createdAt,
+    isAdmin: isAdminUser(user),
+  };
+}
 
 function signToken(userId: string) {
   return jwt.sign({ userId }, process.env.JWT_SECRET as string, { expiresIn: "7d" });
@@ -33,7 +56,7 @@ router.post("/register", async (req, res) => {
 
     res.status(201).json({
       token,
-      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName },
+      user: publicUser(user),
     });
   } catch (err) {
     res.status(500).json({ error: "Something went wrong" });
@@ -62,7 +85,7 @@ router.post("/login", async (req, res) => {
 
     res.json({
       token,
-      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName },
+      user: publicUser(user),
     });
   } catch (err) {
     res.status(500).json({ error: "Something went wrong" });
@@ -73,14 +96,14 @@ router.get("/me", requireAuth, async (req: AuthRequest, res) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.userId },
-      select: { id: true, email: true, firstName: true, lastName: true, createdAt: true },
+      select: USER_SELECT,
     });
 
     if (!user) {
       return res.status(404).json({ error: "User not found" });
     }
 
-    res.json(user);
+    res.json(publicUser(user));
   } catch (err) {
     res.status(500).json({ error: "Something went wrong" });
   }
@@ -93,10 +116,10 @@ router.patch("/me", requireAuth, async (req: AuthRequest, res) => {
     const user = await prisma.user.update({
       where: { id: req.userId },
       data: { firstName, lastName },
-      select: { id: true, email: true, firstName: true, lastName: true, createdAt: true },
+      select: USER_SELECT,
     });
 
-    res.json(user);
+    res.json(publicUser(user));
   } catch (err) {
     res.status(500).json({ error: "Something went wrong" });
   }

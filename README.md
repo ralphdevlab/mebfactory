@@ -94,7 +94,6 @@ npm run dev
 
 VITE_API_URL=http://localhost:4000
 VITE_STRIPE_PUBLISHABLE_KEY=pk_test_...
-VITE_ADMIN_EMAIL=your@email.com
 
 
 **Backend `.env`:**
@@ -108,6 +107,13 @@ RESEND_API_KEY=re_...
 CLOUDINARY_CLOUD_NAME=...
 CLOUDINARY_API_KEY=...
 CLOUDINARY_API_SECRET=...
+ADMIN_EMAILS=a@example.com,b@example.com   # optional, comma-separated
+ADMIN_EMAIL=you@example.com                # optional, legacy single address
+
+Admin access: anyone with `role = "admin"` in the database, any
+`@mebfactory.com` address, or an address in `ADMIN_EMAILS` / `ADMIN_EMAIL`.
+Existing admins can promote/demote other users from Admin -> Customers
+without touching env vars or redeploying.
 ADMIN_EMAIL=your@email.com
 
 

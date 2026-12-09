@@ -17,7 +17,7 @@ export default function MobileDrawer({
   onClose: () => void
   onOpenSearch: () => void
 }) {
-  const { user } = useAuth()
+  const { user, isAdmin } = useAuth()
   const { itemCount } = useCart()
   const [expanded, setExpanded] = useState<'woman' | null>(null)
 
@@ -78,6 +78,11 @@ export default function MobileDrawer({
           <DrawerLink to="/shop?sale=true" onClick={close}>SALE</DrawerLink>
 
           <div className="mt-auto border-t border-border">
+            {isAdmin && (
+              <DrawerLink to="/admin" onClick={close} compact>
+                Admin
+              </DrawerLink>
+            )}
             <DrawerLink to={user ? '/account' : '/login'} onClick={close} compact>My Account</DrawerLink>
             <DrawerLink to={user ? '/account?tab=wishlist' : '/login'} onClick={close} compact>
               Wishlist

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Button from '../components/Button'
 import FormField from '../components/FormField'
 import { useAuth } from '../context/AuthContext'
@@ -7,6 +7,10 @@ import { useAuth } from '../context/AuthContext'
 export default function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  // Only same-site paths ("/admin"), never "//evil.com" or absolute URLs.
+  const redirectParam = searchParams.get('redirect')
+  const redirectTo = redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -19,7 +23,7 @@ export default function Login() {
     setSubmitting(true)
     try {
       await login(email, password)
-      navigate('/')
+      navigate(redirectTo, { replace: true })
     } catch {
       setError('Invalid email or password.')
     } finally {
@@ -51,7 +55,7 @@ export default function Login() {
 
       <p className="mt-6 text-sm font-normal text-muted">
         Don't have an account?{' '}
-        <Link to="/register" className="text-ink underline">
+        <Link to={redirectParam ? `/register?redirect=${encodeURIComponent(redirectTo)}` : '/register'} className="text-ink underline">
           Register
         </Link>
       </p>

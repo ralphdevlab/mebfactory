@@ -9,7 +9,7 @@ import { AccountIcon, BagIcon, HeartIcon, MenuIcon, SearchIcon } from './icons'
 
 export default function Navbar() {
   const { itemCount } = useCart()
-  const { user } = useAuth()
+  const { user, isAdmin } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
 
@@ -48,6 +48,14 @@ export default function Navbar() {
           <Link to={user ? '/account?tab=wishlist' : '/login'} aria-label="Wishlist" className="text-ink">
             <HeartIcon size={19} />
           </Link>
+          {isAdmin && (
+            <Link
+              to="/admin"
+              className="text-[12px] font-semibold uppercase tracking-[0.1em] text-ink transition-colors hover:text-[#C4847A]"
+            >
+              Admin
+            </Link>
+          )}
           <Link to={user ? '/account' : '/login'} aria-label="Account" className="text-ink">
             <AccountIcon size={19} />
           </Link>

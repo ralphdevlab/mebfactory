@@ -25,7 +25,7 @@ function isTab(value: string | null): value is Tab {
 }
 
 export default function Account() {
-  const { user, loading } = useAuth()
+  const { user, isAdmin, loading } = useAuth()
   const [searchParams] = useSearchParams()
   const initialTab = searchParams.get('tab')
   const [tab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : 'profile')
@@ -47,7 +47,14 @@ export default function Account() {
 
   return (
     <div className="mx-auto max-w-[1440px] px-6 py-12">
-      <h1 className="border-b border-border pb-6 text-3xl font-medium text-ink">My Account</h1>
+      <div className="flex items-end justify-between gap-4 border-b border-border pb-6">
+        <h1 className="text-3xl font-medium text-ink">My Account</h1>
+        {isAdmin && (
+          <Link to="/admin" className="label bg-ink px-4 py-3 text-surface transition-opacity hover:opacity-80">
+            Admin
+          </Link>
+        )}
+      </div>
 
       <div className="mt-10 flex flex-col gap-12 lg:flex-row">
         <aside className="flex shrink-0 gap-2 lg:w-56 lg:flex-col lg:gap-1">

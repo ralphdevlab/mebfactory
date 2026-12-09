@@ -47,4 +47,7 @@ export interface User {
   email: string
   firstName: string | null
   lastName: string | null
+  // Computed by the backend (role column + email rules); the frontend never
+  // decides admin status on its own.
+  isAdmin: boolean
 }

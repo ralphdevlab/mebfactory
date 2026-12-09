@@ -19,24 +19,6 @@ const STATUS_STYLES: Record<string, string> = {
   delivered: 'bg-teal-100 text-teal-700',
 }
 
-// In addition to anyone @mebfactory.com, lets specific accounts in via
-// VITE_ADMIN_EMAILS (comma-separated list) or VITE_ADMIN_EMAIL (single
-// address) - kept in sync with the backend's ADMIN_EMAILS/ADMIN_EMAIL so a
-// non-@mebfactory.com admin isn't redirected away from a page whose API
-// calls would otherwise succeed for them.
-const EXTRA_ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAILS ?? '')
-  .split(',')
-  .map((e: string) => e.trim())
-  .filter(Boolean)
-
-function isAdminEmail(email: string) {
-  return (
-    email.endsWith('@mebfactory.com') ||
-    EXTRA_ADMIN_EMAILS.includes(email) ||
-    email === import.meta.env.VITE_ADMIN_EMAIL
-  )
-}
-
 type Tab = 'dashboard' | 'products' | 'orders' | 'customers' | 'themes'
 
 const NAV_ITEMS: { id: Tab; label: string; icon: (props: { className?: string }) => ReactNode }[] = [
@@ -48,11 +30,15 @@ const NAV_ITEMS: { id: Tab; label: string; icon: (props: { className?: string })
 ]
 
 export default function Admin() {
-  const { user, loading, logout } = useAuth()
+  const { user, isAdmin: admin, loading, logout } = useAuth()
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('dashboard')
 
-  const admin = !!user && isAdminEmail(user.email)
+  // Logged out: send to login and come back here afterwards. Logged in but
+  // not an admin: quietly send home rather than showing an error page.
+  if (!loading && !user) {
+    return <Navigate to="/login?redirect=/admin" replace />
+  }
 
   if (!loading && !admin) {
     return <Navigate to="/" replace />
@@ -594,33 +580,71 @@ interface Customer {
   email: string
   firstName: string | null
   lastName: string | null
+  role: string
   createdAt: string
-  _count: { orders: number }
+  isAdmin: boolean
+  // Admin via @mebfactory.com or ADMIN_EMAILS/ADMIN_EMAIL - not something the
+  // role toggle can take away.
+  adminByEmail: boolean
+}
+
+function errorMessage(err: unknown) {
+  if (!(err instanceof Error)) return 'Something went wrong.'
+  try {
+    return (JSON.parse(err.message) as { error?: string }).error ?? err.message
+  } catch {
+    return err.message || 'Something went wrong.'
+  }
 }
 
 function CustomersTab() {
+  const { user } = useAuth()
   const [customers, setCustomers] = useState<Customer[]>([])
   const [loading, setLoading] = useState(true)
+  const [pending, setPending] = useState<{ customer: Customer; role: 'admin' | 'user' } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     api
-      .get<Customer[]>('/api/admin/customers')
+      .get<Customer[]>('/api/admin/users')
       .then(setCustomers)
       .finally(() => setLoading(false))
   }, [])
+
+  const confirmChange = async () => {
+    if (!pending) return
+    setSaving(true)
+    setError(null)
+    try {
+      const updated = await api.patch<Customer>(`/api/admin/users/${pending.customer.id}/role`, { role: pending.role })
+      setCustomers((list) => list.map((c) => (c.id === updated.id ? updated : c)))
+      setPending(null)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const closeDialog = () => {
+    if (saving) return
+    setPending(null)
+    setError(null)
+  }
 
   return (
     <div>
       <h1 className="text-2xl font-semibold text-[#1A1A1A]">Customers</h1>
 
       <div className="mt-6 overflow-x-auto rounded-lg bg-white shadow-sm">
-        <table className="w-full min-w-[560px] text-left text-sm">
+        <table className="w-full min-w-[680px] text-left text-sm">
           <thead>
             <tr className="border-b border-gray-100 text-xs uppercase tracking-wide text-[#8A8A8A]">
               <th className="px-6 py-3 font-medium">Name</th>
               <th className="px-6 py-3 font-medium">Email</th>
               <th className="px-6 py-3 font-medium">Joined</th>
-              <th className="px-6 py-3 font-medium">Orders</th>
+              <th className="px-6 py-3 font-medium text-right">Access</th>
             </tr>
           </thead>
           <tbody>
@@ -637,20 +661,80 @@ function CustomersTab() {
                 </td>
               </tr>
             ) : (
-              customers.map((c) => (
-                <tr key={c.id} className="border-b border-gray-100 last:border-0">
-                  <td className="px-6 py-4 text-[#1A1A1A]">
-                    {c.firstName || c.lastName ? `${c.firstName ?? ''} ${c.lastName ?? ''}`.trim() : '—'}
-                  </td>
-                  <td className="px-6 py-4 text-[#8A8A8A]">{c.email}</td>
-                  <td className="px-6 py-4 text-[#8A8A8A]">{new Date(c.createdAt).toLocaleDateString()}</td>
-                  <td className="px-6 py-4 text-[#1A1A1A]">{c._count.orders}</td>
-                </tr>
-              ))
+              customers.map((c) => {
+                const isSelf = c.id === user?.id
+                return (
+                  <tr key={c.id} className="border-b border-gray-100 last:border-0">
+                    <td className="px-6 py-4 text-[#1A1A1A]">
+                      <span className="flex items-center gap-2">
+                        {c.firstName || c.lastName ? `${c.firstName ?? ''} ${c.lastName ?? ''}`.trim() : '—'}
+                        {c.isAdmin && (
+                          <span className="rounded bg-[#1A1A1A] px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-white">
+                            ADMIN
+                          </span>
+                        )}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-[#8A8A8A]">{c.email}</td>
+                    <td className="px-6 py-4 text-[#8A8A8A]">{new Date(c.createdAt).toLocaleDateString()}</td>
+                    <td className="px-6 py-4 text-right">
+                      {c.role === 'admin' ? (
+                        isSelf ? (
+                          <span className="text-xs text-[#8A8A8A]">You</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setPending({ customer: c, role: 'user' })}
+                            className="rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50"
+                          >
+                            Remove admin
+                          </button>
+                        )
+                      ) : c.adminByEmail ? (
+                        <span className="text-xs text-[#8A8A8A]" title="Admin through an email rule (domain or ADMIN_EMAILS)">
+                          Admin via email
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setPending({ customer: c, role: 'admin' })}
+                          className="rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-[#1A1A1A] transition-colors hover:bg-gray-50"
+                        >
+                          Make admin
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })
             )}
           </tbody>
         </table>
       </div>
+
+      <Modal open={!!pending} onClose={closeDialog}>
+        {pending && (
+          <div>
+            <h2 className="text-lg font-semibold text-[#1A1A1A]">
+              {pending.role === 'admin' ? 'Make admin?' : 'Remove admin?'}
+            </h2>
+            <p className="mt-2 text-sm text-[#8A8A8A]">
+              {pending.role === 'admin'
+                ? `${pending.customer.email} will get full access to the admin dashboard: products, orders, customers and themes.`
+                : `${pending.customer.email} will lose access to the admin dashboard.`}
+            </p>
+            {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+            <div className="mt-6 flex justify-end gap-3">
+              <Button variant="ghost" onClick={closeDialog} disabled={saving}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={confirmChange} disabled={saving}>
+                {saving ? 'Saving...' : pending.role === 'admin' ? 'Make admin' : 'Remove admin'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }
