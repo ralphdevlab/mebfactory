@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../lib/api'
 import { mapApiProduct, type ApiProduct } from '../lib/products'
 import { useAuth } from './AuthContext'
@@ -28,36 +28,97 @@ interface CartContextValue {
   removeFromCart: (id: string) => Promise<void>
   updateQuantity: (id: string, quantity: number) => Promise<void>
   clearCart: () => Promise<void>
+  // False while the cart is still loading (e.g. right after login).
+  ready: boolean
+  // The slide-out mini cart. addToCart opens it so shoppers see what they
+  // added and can go straight to checkout.
+  drawerOpen: boolean
+  openDrawer: () => void
+  closeDrawer: () => void
   itemCount: number
   subtotal: number
 }
 
 const CartContext = createContext<CartContextValue | undefined>(undefined)
 
-export function CartProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
-  const [lines, setLines] = useState<CartLine[]>([])
+const GUEST_CART_KEY = 'guestCart'
 
-  // Re-sync whenever login state changes. Logging in fetches the account's
-  // real cart from the backend; logging out resets to an empty cart rather
-  // than falling back to whatever guest lines existed before login - merging
-  // a guest cart into an account cart on login is a deliberate product
-  // decision that wasn't specified, so it's a known follow-up, not something
-  // guessed at here.
+function loadGuestCart(): CartLine[] {
+  try {
+    const raw = localStorage.getItem(GUEST_CART_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function CartProvider({ children }: { children: ReactNode }) {
+  const { user, loading: authLoading } = useAuth()
+  // Guests start from whatever they had saved in this browser, so a page
+  // refresh (or opening the site again later) doesn't empty their bag.
+  const [lines, setLines] = useState<CartLine[]>(loadGuestCart)
+  const [ready, setReady] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  // Stable identities so effects that depend on them don't re-run each render.
+  const openDrawer = useCallback(() => setDrawerOpen(true), [])
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+
+  // Re-sync whenever login state changes. On login, any guest lines saved in
+  // this browser are added to the account's cart (the backend merges
+  // repeated product+size adds into one line) before the account cart is
+  // loaded, so shoppers who log in at checkout keep what they picked.
+  // Logging out goes back to an empty guest cart.
   useEffect(() => {
+    if (authLoading) return
+    let cancelled = false
+
     if (!user) {
-      setLines([])
+      setLines(loadGuestCart())
+      setReady(true)
       return
     }
-    api.get<ApiCartItem[]>('/api/cart').then((items) => {
-      setLines(items.map(mapApiCartItem))
+
+    async function syncAccountCart() {
+      const guestLines = loadGuestCart()
+      for (const line of guestLines) {
+        try {
+          await api.post('/api/cart', { productId: line.productId, size: line.size, quantity: line.quantity })
+        } catch {
+          // A product that was deleted since it was added just gets dropped.
+        }
+      }
+      localStorage.removeItem(GUEST_CART_KEY)
+      const items = await api.get<ApiCartItem[]>('/api/cart')
+      if (!cancelled) {
+        setLines(items.map(mapApiCartItem))
+        setReady(true)
+      }
+    }
+
+    setReady(false)
+    syncAccountCart().catch(() => {
+      if (!cancelled) setReady(true)
     })
-  }, [user])
+    return () => {
+      cancelled = true
+    }
+  }, [user, authLoading])
+
+  // Keep the saved guest cart in step with what's on screen.
+  useEffect(() => {
+    if (!user && ready) {
+      localStorage.setItem(GUEST_CART_KEY, JSON.stringify(lines))
+    }
+  }, [lines, user, ready])
 
   const addToCart = async (product: Product, size: string, quantity = 1) => {
+    setDrawerOpen(true)
     if (user) {
-      const item = await api.post<ApiCartItem>('/api/cart', { productId: product.id, size, quantity })
-      setLines((prev) => [...prev, mapApiCartItem(item)])
+      const item = mapApiCartItem(await api.post<ApiCartItem>('/api/cart', { productId: product.id, size, quantity }))
+      setLines((prev) =>
+        prev.some((l) => l.id === item.id) ? prev.map((l) => (l.id === item.id ? item : l)) : [...prev, item],
+      )
       return
     }
 
@@ -113,6 +174,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     removeFromCart,
     updateQuantity,
     clearCart,
+    ready,
+    drawerOpen,
+    openDrawer,
+    closeDrawer,
     itemCount,
     subtotal,
   }

@@ -6,7 +6,7 @@ import Modal from '../components/Modal'
 import { api, uploadImage } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import type { ApiProduct } from '../lib/products'
-import type { ApiOrder } from '../lib/orders'
+import { formatShippingAddress, type ApiOrder } from '../lib/orders'
 
 const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL']
 const ORDER_STATUSES = ['pending', 'processing', 'shipped', 'delivered']
@@ -449,7 +449,8 @@ function AdminProductForm({
 }
 
 interface AdminOrder extends ApiOrder {
-  user: { email: string }
+  // Null for guest checkouts; their email is on the order itself.
+  user: { email: string } | null
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -516,7 +517,10 @@ function OrdersTab() {
                       className="cursor-pointer border-b border-gray-100 last:border-0 hover:bg-gray-50"
                     >
                       <td className="px-6 py-4 font-mono text-xs text-[#1A1A1A]">{order.id.slice(0, 10)}...</td>
-                      <td className="px-6 py-4 text-[#1A1A1A]">{order.user.email}</td>
+                      <td className="px-6 py-4 text-[#1A1A1A]">
+                        {order.user?.email ?? order.email ?? '—'}
+                        {!order.user && <span className="ml-2 text-xs text-[#8A8A8A]">guest</span>}
+                      </td>
                       <td className="px-6 py-4 text-[#8A8A8A]">
                         {new Date(order.createdAt).toLocaleDateString()}
                       </td>
@@ -560,6 +564,16 @@ function OrdersTab() {
                                 <p className="text-sm text-[#1A1A1A]">${item.price.toFixed(2)}</p>
                               </div>
                             ))}
+                            {formatShippingAddress(order) && (
+                              <div className="mt-2 border-t border-gray-200 pt-3 text-xs text-[#8A8A8A]">
+                                <p className="font-medium uppercase tracking-wide">Ship to</p>
+                                {formatShippingAddress(order)!.map((line) => (
+                                  <p key={line} className="mt-1 text-sm text-[#1A1A1A]">
+                                    {line}
+                                  </p>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         </td>
                       </tr>

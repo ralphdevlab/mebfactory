@@ -1,134 +1,109 @@
 import { Link } from 'react-router-dom'
-import Button from '../components/Button'
+import { LinkButton } from '../components/Button'
+import CartLineItem from '../components/CartLineItem'
 import EmptyState from '../components/EmptyState'
-import ProductImage from '../components/ProductImage'
+import FreeShippingMeter from '../components/FreeShippingMeter'
+import ProductCarousel from '../components/ProductCarousel'
+import { formatMoney } from '../lib/money'
 import { BagIcon } from '../components/icons'
 import { useCart } from '../context/CartContext'
+import { shippingFor } from '../lib/shipping'
 
 export default function Cart() {
-  const { lines, removeFromCart, updateQuantity, subtotal } = useCart()
+  const { lines, subtotal, itemCount, ready } = useCart()
 
-  if (lines.length === 0) {
+  if (!ready) {
     return (
-      <EmptyState
-        icon={<BagIcon />}
-        title="Your cart is empty"
-        description="Looks like you haven't added anything yet."
-        actionLabel="Continue Shopping"
-        actionTo="/shop"
-      />
+      <div className="container-page py-24 text-center text-[15px] text-muted" aria-live="polite">
+        Loading your bag…
+      </div>
     )
   }
 
+  if (lines.length === 0) {
+    return (
+      <>
+        <EmptyState
+          icon={<BagIcon size={26} />}
+          title="Your bag is empty"
+          description="Find something you love. Pieces in your school colors drop every Friday."
+          actionLabel="Start shopping"
+          actionTo="/shop"
+        />
+        <ProductCarousel kicker="Popular right now" title="Need some inspiration?" />
+      </>
+    )
+  }
+
+  const shipping = shippingFor(subtotal)
+  const total = subtotal + shipping
+
   return (
-    <div className="pb-24 md:mx-auto md:max-w-[1440px] md:px-6 md:py-12 md:pb-12">
-      <h1 className="border-b border-border px-4 py-5 text-[20px] font-bold uppercase text-ink md:px-0 md:pb-6 md:pt-0 md:text-3xl">
-        Shopping Cart
-      </h1>
+    <div className="container-page pb-32 pt-10 md:pb-16 md:pt-14">
+      <div className="flex items-baseline justify-between gap-4">
+        <h1 className="text-[38px] text-ink md:text-[52px]">Your bag</h1>
+        <Link to="/shop" className="text-[14px] text-ink underline underline-offset-4 hover:no-underline">
+          Continue shopping
+        </Link>
+      </div>
+      <p className="mt-1 text-[15px] text-muted">
+        {itemCount} {itemCount === 1 ? 'item' : 'items'}
+      </p>
 
-      <div className="flex flex-col gap-12 md:mt-10 md:flex-row">
-        <div className="flex-1">
-          <div className="flex flex-col divide-y divide-border px-4 md:px-0">
-            {lines.map((line) => {
-              const product = line.product
-              const price = product.salePrice ?? product.price
-
-              return (
-                <div key={line.id} className="flex gap-4 py-5">
-                  <Link to={`/product/${product.id}`} className="h-20 w-20 shrink-0 overflow-hidden bg-hero">
-                    <ProductImage
-                      src={product.images?.[0]}
-                      alt={product.name}
-                      className="h-full w-full object-cover"
-                    />
-                  </Link>
-
-                  <div className="flex flex-1 flex-col justify-between">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <Link to={`/product/${product.id}`} className="block text-sm font-medium uppercase text-ink">
-                          {product.name}
-                        </Link>
-                        <p className="mt-1 text-xs font-normal text-muted">Size: {line.size}</p>
-                      </div>
-                      <p className="text-sm font-medium text-ink">${price * line.quantity}</p>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center border border-border">
-                        <button
-                          type="button"
-                          onClick={() => updateQuantity(line.id, line.quantity - 1)}
-                          className="flex h-9 w-9 items-center justify-center text-ink hover:bg-hero"
-                          aria-label="Decrease quantity"
-                        >
-                          −
-                        </button>
-                        <span className="w-8 text-center text-sm font-normal text-ink">{line.quantity}</span>
-                        <button
-                          type="button"
-                          onClick={() => updateQuantity(line.id, line.quantity + 1)}
-                          className="flex h-9 w-9 items-center justify-center text-ink hover:bg-hero"
-                          aria-label="Increase quantity"
-                        >
-                          +
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => removeFromCart(line.id)}
-                        className="label flex min-h-11 items-center text-muted hover:text-ink"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
+      <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-14">
+        <div>
+          <div className="rounded-lg bg-surface p-4 ring-1 ring-border">
+            <FreeShippingMeter subtotal={subtotal} />
+          </div>
+          <div className="mt-2 divide-y divide-border border-b border-border">
+            {lines.map((line) => (
+              <CartLineItem key={line.id} line={line} />
+            ))}
           </div>
         </div>
 
-        {/* Order summary - desktop only; mobile uses the sticky bottom bar instead */}
-        <div
-          className="hidden w-full shrink-0 border border-[#E8C49A] p-6 md:block md:w-80"
-          style={{ background: 'linear-gradient(135deg, #FDF3E7 0%, #FAE8D8 100%)' }}
-        >
-          <p className="label text-[#8B6914]">Order Summary</p>
-          <div className="mt-4 flex items-center justify-between">
-            <p className="text-sm font-normal text-[#8B6914]">Subtotal</p>
-            <p className="text-sm font-medium text-ink">${subtotal}</p>
+        <aside className="lg:sticky lg:top-[92px] lg:self-start">
+          <div className="rounded-xl bg-surface p-6 ring-1 ring-border">
+            <h2 className="text-[26px] text-ink">Order summary</h2>
+            <dl className="mt-5 space-y-3 text-[15px]">
+              <div className="flex justify-between">
+                <dt className="text-muted">Subtotal</dt>
+                <dd className="text-ink">{formatMoney(subtotal)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted">Shipping</dt>
+                <dd className={shipping === 0 ? 'font-medium text-success' : 'text-ink'}>
+                  {shipping === 0 ? 'Free' : formatMoney(shipping)}
+                </dd>
+              </div>
+              <div className="flex justify-between border-t border-border pt-4 text-[17px] font-semibold">
+                <dt className="text-ink">Total</dt>
+                <dd className="text-ink">{formatMoney(total)}</dd>
+              </div>
+            </dl>
+            <LinkButton to="/checkout" size="lg" fullWidth className="mt-6">
+              Checkout securely
+            </LinkButton>
+            <p className="mt-3 text-center text-[13px] text-muted">No account needed. Guest checkout available.</p>
           </div>
-          <div className="mt-2 flex items-center justify-between">
-            <p className="text-sm font-normal text-muted">Shipping</p>
-            <p className="text-sm font-normal text-muted">Calculated at checkout</p>
-          </div>
-          <div className="mt-4 flex items-center justify-between border-t border-[#E8C49A] pt-4">
-            <p className="text-sm font-medium text-[#8B6914]">Total</p>
-            <p className="text-sm font-medium text-ink">${subtotal}</p>
-          </div>
-          <Link to="/checkout" className="mt-6 block">
-            <Button variant="primary" className="w-full border border-[#C4A45A]">
-              Proceed to Checkout
-            </Button>
-          </Link>
-        </div>
+          <ul className="mt-4 space-y-2 px-1 text-[13px] text-muted">
+            <li>✓ Easy 30-day returns</li>
+            <li>✓ Payments processed securely by Stripe</li>
+          </ul>
+        </aside>
       </div>
 
-      {/* Sticky checkout bar - mobile only */}
-      <div className="fixed inset-x-0 bottom-[44px] z-40 flex items-center gap-4 border-t border-border bg-white px-4 py-3 md:hidden">
-        <p className="text-sm font-medium text-ink">
-          Subtotal<span className="ml-2 text-base font-bold">${subtotal}</span>
-        </p>
-        <Link to="/checkout" className="ml-auto flex-1">
-          <button
-            type="button"
-            className="flex h-12 w-full items-center justify-center rounded-[4px] bg-ink text-[13px] uppercase tracking-[0.1em] text-white"
-          >
+      {/* Sticky checkout bar on mobile */}
+      <div className="fixed inset-x-0 bottom-[38px] z-40 border-t border-border bg-bg/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div className="flex items-center gap-4">
+          <div>
+            <p className="text-[12px] text-muted">Total</p>
+            <p className="text-[18px] font-semibold text-ink">{formatMoney(total)}</p>
+          </div>
+          <LinkButton to="/checkout" size="lg" className="flex-1">
             Checkout
-          </button>
-        </Link>
+          </LinkButton>
+        </div>
       </div>
     </div>
   )

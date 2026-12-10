@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 
 const FOOTER_COLUMNS = [
   {
-    heading: 'SHOP',
+    heading: 'Shop',
     links: [
       { label: 'New Arrivals', to: '/shop?new=true' },
       { label: 'Woman', to: '/shop?category=woman' },
@@ -11,7 +11,7 @@ const FOOTER_COLUMNS = [
     ],
   },
   {
-    heading: 'HELP',
+    heading: 'Help',
     links: [
       { label: 'Shipping', to: '/shop' },
       { label: 'Returns', to: '/shop' },
@@ -20,7 +20,7 @@ const FOOTER_COLUMNS = [
     ],
   },
   {
-    heading: 'COMPANY',
+    heading: 'Company',
     links: [
       { label: 'Our Story', to: '/shop' },
       { label: 'Sustainability', to: '/shop' },
@@ -28,7 +28,7 @@ const FOOTER_COLUMNS = [
     ],
   },
   {
-    heading: 'ACCOUNT',
+    heading: 'Account',
     links: [
       { label: 'My Account', to: '/account' },
       { label: 'Orders', to: '/account' },
@@ -39,42 +39,36 @@ const FOOTER_COLUMNS = [
 
 export default function Footer() {
   return (
-    <footer
-      className="border-t border-[#E8C4B8]"
-      style={{ background: 'linear-gradient(135deg, #FDF3E7 0%, #FAE8D8 100%)' }}
-    >
-      <div className="px-4 pt-10 md:px-6">
-        <Link to="/" className="font-serif text-[18px] font-bold italic tracking-[0.06em] text-[#7A5A10]">
-          MEBFACTORY
-        </Link>
-      </div>
-
-      <div className="grid grid-cols-2 gap-8 px-4 py-8 md:grid-cols-4 md:px-6">
+    <footer className="mt-auto bg-ink text-white/80">
+      <div className="container-page grid grid-cols-2 gap-10 py-14 md:grid-cols-[1.4fr_repeat(4,1fr)]">
+        <div className="col-span-2 md:col-span-1">
+          <Link to="/" className="font-serif text-[24px] font-bold italic tracking-[0.04em] text-white">
+            MEBFACTORY
+          </Link>
+          <p className="mt-3 max-w-xs text-[14px] leading-relaxed text-white/60">
+            Boutique collegiate style for game day and every day after.
+          </p>
+        </div>
         {FOOTER_COLUMNS.map((col) => (
-          <div key={col.heading}>
-            <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8B5E52]">
-              {col.heading}
-            </p>
-            <ul className="flex flex-col gap-3">
+          <nav key={col.heading} aria-label={col.heading}>
+            <p className="mb-4 text-[12px] font-medium uppercase tracking-[0.12em] text-white">{col.heading}</p>
+            <ul className="flex flex-col gap-2.5">
               {col.links.map((link) => (
                 <li key={link.label}>
-                  <Link
-                    to={link.to}
-                    className="block min-h-[20px] text-[12px] uppercase tracking-[0.04em] text-[#6B5544] hover:text-[#8B5E52]"
-                  >
+                  <Link to={link.to} className="text-[14px] text-white/65 transition-colors hover:text-white">
                     {link.label}
                   </Link>
                 </li>
               ))}
             </ul>
-          </div>
+          </nav>
         ))}
       </div>
 
-      <div className="border-t border-[#E8C4B8] bg-[#FDF0EC]">
-        <div className="flex flex-col gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between md:px-6">
-          <p className="text-[10px] text-[#A07060]">© 2026 MEBFACTORY</p>
-          <p className="text-[10px] tracking-[0.1em] text-muted">VISA MASTERCARD AMEX</p>
+      <div className="border-t border-white/10">
+        <div className="container-page flex flex-col gap-2 py-5 text-[12px] text-white/50 sm:flex-row sm:items-center sm:justify-between">
+          <p>© {new Date().getFullYear()} MEBFACTORY</p>
+          <p className="tracking-[0.08em]">Visa · Mastercard · Amex</p>
         </div>
       </div>
     </footer>

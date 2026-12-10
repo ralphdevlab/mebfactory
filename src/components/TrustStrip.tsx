@@ -1,28 +1,33 @@
 const ITEMS = [
-  { title: 'Free shipping over $75', icon: TruckIcon },
-  { title: 'Easy 30-day returns', icon: ReturnIcon },
-  { title: 'Safe & secure checkout', icon: LockIcon },
+  { title: 'Free shipping over $75', body: 'A flat $7.95 on smaller orders.', icon: TruckIcon },
+  { title: 'Easy 30-day returns', body: 'Not the right fit? Send it back.', icon: ReturnIcon },
+  { title: 'Secure checkout', body: 'Payments encrypted and processed by Stripe.', icon: LockIcon },
 ]
 
 export default function TrustStrip() {
   return (
-    <div className="rounded-[6px] border-y border-[#E8C4B8] bg-[#FDF0EC]">
-      <div className="mx-auto grid max-w-[1440px] grid-cols-1 divide-y-[0.5px] divide-[#E8C4B8] md:grid-cols-3 md:divide-x-[0.5px] md:divide-y-0">
+    <section aria-label="Why shop with us" className="mt-16 border-y border-border bg-surface">
+      <div className="container-page grid grid-cols-1 gap-6 py-8 md:grid-cols-3 md:gap-10 md:py-10">
         {ITEMS.map((item) => (
-          <div key={item.title} className="flex items-center justify-center gap-2 py-3 text-[#A07060] md:py-4">
-            <item.icon />
-            <p className="text-[10px] font-medium uppercase tracking-[0.14em]">{item.title}</p>
+          <div key={item.title} className="flex items-start gap-4">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-hero text-ink">
+              <item.icon />
+            </span>
+            <div>
+              <p className="text-[15px] font-medium text-ink">{item.title}</p>
+              <p className="mt-0.5 text-[14px] text-muted">{item.body}</p>
+            </div>
           </div>
         ))}
       </div>
-    </div>
+    </section>
   )
 }
 
 function TruckIcon() {
   return (
     <svg
-      className="h-4 w-4 shrink-0"
+      className="h-5 w-5 shrink-0"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -39,7 +44,7 @@ function TruckIcon() {
 function ReturnIcon() {
   return (
     <svg
-      className="h-4 w-4 shrink-0"
+      className="h-5 w-5 shrink-0"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -54,13 +59,13 @@ function ReturnIcon() {
 function LockIcon() {
   return (
     <svg
-      className="h-4 w-4 shrink-0"
+      className="h-5 w-5 shrink-0"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.5"
     >
-      <rect x="4" y="11" width="16" height="10" />
+      <rect x="4" y="11" width="16" height="10" rx="2" />
       <path d="M8 11V7a4 4 0 0 1 8 0v4" />
     </svg>
   )

@@ -1,39 +1,51 @@
 import { CATEGORY_PILLS } from '../data/homeSections'
 import { useSchool } from '../context/SchoolContext'
 
-// Horizontal-scroll row of the college-collection color-circle shortcuts,
-// sitting directly below the hero. Clicking a pill sets selectedSchool in
-// SchoolContext (which also persists to localStorage), filtering the
-// homepage's own New Arrivals/All Products sections in place rather than
-// navigating away - so the active pill has to be driven from the same
-// context, not a separate `active` prop that could fall out of sync.
+// "Shop by school" row of school-color circles below the hero. Picking one
+// sets selectedSchool in SchoolContext (persisted to localStorage), which
+// filters the homepage sections in place; picking it again, or "All",
+// clears it.
 export default function CategoryPills() {
   const { selectedSchool, setSelectedSchool } = useSchool()
 
+  const item = (active: boolean) =>
+    `group flex w-[76px] shrink-0 flex-col items-center gap-2 rounded-lg py-1 focus-visible:outline-offset-4 ${
+      active ? '' : 'opacity-90 hover:opacity-100'
+    }`
+  const ring = (active: boolean) =>
+    `flex h-[68px] w-[68px] items-center justify-center rounded-full p-[3px] ring-2 transition ${
+      active ? 'ring-ink' : 'ring-transparent group-hover:ring-border'
+    }`
+
   return (
-    <div className="scrollbar-hide flex gap-5 overflow-x-auto bg-white px-4 py-3">
+    <div className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:justify-between md:px-0">
+      <button
+        type="button"
+        onClick={() => setSelectedSchool(null)}
+        aria-pressed={!selectedSchool}
+        className={item(!selectedSchool)}
+      >
+        <span className={ring(!selectedSchool)}>
+          <span className="flex h-full w-full items-center justify-center rounded-full bg-surface text-[12px] font-semibold uppercase tracking-[0.06em] text-ink shadow-[inset_0_0_0_1px_var(--color-border)]">
+            All
+          </span>
+        </span>
+        <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-ink">All schools</span>
+      </button>
       {CATEGORY_PILLS.map((pill) => {
         const isActive = selectedSchool === pill.collection
         return (
           <button
             key={pill.collection}
             type="button"
-            onClick={() => setSelectedSchool(pill.collection)}
-            className="flex shrink-0 flex-col items-center gap-2"
+            onClick={() => setSelectedSchool(isActive ? null : pill.collection)}
+            aria-pressed={isActive}
+            className={item(isActive)}
           >
-            <span
-              className={`h-16 w-16 shrink-0 overflow-hidden rounded-full ${
-                isActive ? 'border-2 border-ink' : ''
-              }`}
-            >
-              <span
-                className="block h-full w-full rounded-full"
-                style={{ backgroundColor: pill.color }}
-              />
+            <span className={ring(isActive)}>
+              <span className="block h-full w-full rounded-full shadow-inner" style={{ backgroundColor: pill.color }} />
             </span>
-            <span className="text-center text-[10px] uppercase tracking-[0.1em] text-ink">
-              {pill.label}
-            </span>
+            <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-ink">{pill.label}</span>
           </button>
         )
       })}

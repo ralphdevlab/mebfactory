@@ -62,12 +62,25 @@ model WishlistItem {
 
 model Order {
   id              String      @id @default(cuid())
-  userId          String
+  // Null for guest checkouts; `email` is always set for new orders.
+  userId          String?
+  email           String?
   status          String      @default("pending")
+  subtotal        Float?
+  shippingCost    Float       @default(0)
   total           Float
   paymentIntentId String?     @unique
+  // Where the order ships. Optional only because orders placed before
+  // checkout collected an address don't have one.
+  shippingName       String?
+  shippingLine1      String?
+  shippingLine2      String?
+  shippingCity       String?
+  shippingState      String?
+  shippingPostalCode String?
+  shippingCountry    String?  @default("US")
   createdAt       DateTime    @default(now())
-  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
   items           OrderItem[]
 }
 

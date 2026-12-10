@@ -7,8 +7,8 @@ export default function ProductTag({ tag }: { tag: Tag }) {
 
   return (
     <span
-      className={`absolute left-0 top-0 rounded-[4px] px-2 py-[3px] text-[9px] font-medium uppercase tracking-[0.06em] ${
-        isSale ? 'bg-sand text-ink' : 'bg-charcoal text-surface'
+      className={`absolute left-2.5 top-2.5 rounded-full px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.06em] ${
+        isSale ? 'bg-clay text-white' : 'bg-white/95 text-ink shadow-sm'
       }`}
     >
       {isSale ? 'Sale' : 'New'}

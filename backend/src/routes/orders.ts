@@ -23,6 +23,22 @@ router.post("/", async (req: AuthRequest, res) => {
   try {
     const { paymentIntentId } = req.body;
 
+    // Checkout now saves the order itself when payment starts. Older
+    // browsers still running the previous site version call this afterwards;
+    // hand back that same order instead of saving a duplicate.
+    if (paymentIntentId) {
+      const existing = await prisma.order.findUnique({
+        where: { paymentIntentId },
+        include: { items: { include: { product: true } } },
+      });
+      if (existing) {
+        if (existing.userId && existing.userId !== req.userId) {
+          return res.status(404).json({ error: "Order not found" });
+        }
+        return res.json(existing);
+      }
+    }
+
     const cartItems = await prisma.cartItem.findMany({
       where: { userId: req.userId },
       include: { product: true },
