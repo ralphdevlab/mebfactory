@@ -1,7 +1,7 @@
 import { CATEGORY_PILLS } from '../data/homeSections'
 import { useSchool } from '../context/SchoolContext'
 
-// "Shop by school" row of school-color circles below the hero. Picking one
+// "Shop by school" row of two-color school circles below the hero. Picking one
 // sets selectedSchool in SchoolContext (persisted to localStorage), which
 // filters the homepage sections in place; picking it again, or "All",
 // clears it.
@@ -13,7 +13,7 @@ export default function CategoryPills() {
       active ? '' : 'opacity-90 hover:opacity-100'
     }`
   const ring = (active: boolean) =>
-    `flex h-[68px] w-[68px] items-center justify-center rounded-full p-[3px] ring-2 transition ${
+    `flex h-[68px] w-[68px] items-center justify-center rounded-full p-[3px] ring-2 transition-[box-shadow] duration-200 ease-snappy ${
       active ? 'ring-ink' : 'ring-transparent group-hover:ring-border'
     }`
 
@@ -30,7 +30,7 @@ export default function CategoryPills() {
             All
           </span>
         </span>
-        <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-ink">All schools</span>
+        <span className="text-[12px] font-medium text-ink">All</span>
       </button>
       {CATEGORY_PILLS.map((pill) => {
         const isActive = selectedSchool === pill.collection
@@ -40,12 +40,19 @@ export default function CategoryPills() {
             type="button"
             onClick={() => setSelectedSchool(isActive ? null : pill.collection)}
             aria-pressed={isActive}
+            aria-label={pill.name}
+            title={pill.name}
             className={item(isActive)}
           >
             <span className={ring(isActive)}>
-              <span className="block h-full w-full rounded-full shadow-inner" style={{ backgroundColor: pill.color }} />
+              <span
+                className="block h-full w-full rounded-full shadow-inner"
+                style={{ background: `linear-gradient(135deg, ${pill.color} 50%, ${pill.secondaryColor} 50%)` }}
+              />
             </span>
-            <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-ink">{pill.label}</span>
+            <span className="text-[12px] font-medium text-ink" aria-hidden>
+              {pill.label}
+            </span>
           </button>
         )
       })}

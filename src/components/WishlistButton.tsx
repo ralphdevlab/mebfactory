@@ -7,8 +7,8 @@ export default function WishlistButton({ product, className = '' }: { product: P
   const active = isWishlisted(product.id)
 
   const handleClick = (e: MouseEvent) => {
-    // ProductCard renders this inside a <Link>; stop the click from also
-    // triggering navigation to the product page.
+    // Callers may render this over a link (product photos); stop the click
+    // from also triggering navigation to the product page.
     e.preventDefault()
     e.stopPropagation()
 

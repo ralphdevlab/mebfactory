@@ -27,7 +27,9 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
 function buttonClasses({ variant = 'primary', size = 'md', fullWidth }: StyleProps = {}): string {
   return [
     'inline-flex items-center justify-center gap-2 rounded-md font-medium uppercase tracking-[0.08em]',
-    'transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40',
+    // Shrinks slightly on press so the tap feels acknowledged.
+    'transition-[color,background-color,border-color,transform] duration-150 ease-snappy',
+    'active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100',
     VARIANT_CLASSES[variant],
     SIZE_CLASSES[size],
     fullWidth ? 'w-full' : '',
