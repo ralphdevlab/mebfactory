@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WishlistButton from '../components/WishlistButton'
 import ProductCarousel from '../components/ProductCarousel'
@@ -9,6 +9,7 @@ import { ChevronIcon } from '../components/icons'
 import { fetchProduct } from '../lib/products'
 import { FREE_SHIPPING_THRESHOLD } from '../lib/shipping'
 import { useCart } from '../context/CartContext'
+import { sparkle } from '../lib/sparkle'
 import type { Product } from '../types'
 
 export default function ProductDetail() {
@@ -86,13 +87,14 @@ export default function ProductDetail() {
   const school = product.collection?.toUpperCase()
   const images = product.images.length > 0 ? product.images : [undefined]
 
-  const handleAddToCart = async () => {
+  const handleAddToCart = async (e: MouseEvent<HTMLButtonElement>) => {
     if (!selectedSize) {
       setSizeError(true)
       sizeGroupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       ;(sizeGroupRef.current?.querySelector('button') as HTMLButtonElement | null)?.focus({ preventScroll: true })
       return
     }
+    sparkle(e.currentTarget, { count: 6 })
     setAdding(true)
     try {
       await addToCart(product, selectedSize)

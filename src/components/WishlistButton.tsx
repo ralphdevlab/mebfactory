@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
 import { useWishlist } from '../context/WishlistContext'
 import type { Product } from '../types'
+import { sparkle } from '../lib/sparkle'
 
 export default function WishlistButton({ product, className = '' }: { product: Product; className?: string }) {
   const { lines, addToWishlist, removeFromWishlist, isWishlisted } = useWishlist()
@@ -18,6 +19,7 @@ export default function WishlistButton({ product, className = '' }: { product: P
       return
     }
 
+    sparkle(e.currentTarget)
     addToWishlist(product)
   }
 

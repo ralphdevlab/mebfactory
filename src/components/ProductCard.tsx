@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Product } from '../types'
 import { useCart } from '../context/CartContext'
+import { sparkle } from '../lib/sparkle'
 import Price from './Price'
 import ProductImage from './ProductImage'
 import ProductTag from './ProductTag'
@@ -71,7 +72,8 @@ function QuickAdd({ product }: { product: Product }) {
 
   if (product.sizes.length === 0) return null
 
-  const add = async (size: string) => {
+  const add = async (size: string, button: HTMLButtonElement) => {
+    sparkle(button, { count: 6 })
     setAdding(size)
     setFailed(false)
     try {
@@ -102,7 +104,7 @@ function QuickAdd({ product }: { product: Product }) {
           <button
             key={size}
             type="button"
-            onClick={() => add(size)}
+            onClick={(e) => add(size, e.currentTarget)}
             disabled={adding !== null}
             aria-label={single ? `Add ${product.name} to bag` : `Add ${product.name}, size ${size}, to bag`}
             className="min-h-8 flex-1 rounded-sm border border-border bg-surface px-2 text-[12px] font-medium text-ink transition-[color,background-color,transform] duration-150 ease-snappy hover:bg-ink hover:text-white active:scale-95 disabled:opacity-50"

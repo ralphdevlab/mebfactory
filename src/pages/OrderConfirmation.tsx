@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { LinkButton } from '../components/Button'
 import ProductImage from '../components/ProductImage'
@@ -6,6 +6,7 @@ import { formatMoney } from '../lib/money'
 import { api } from '../lib/api'
 import { formatShippingAddress, type ApiOrder } from '../lib/orders'
 import { useAuth } from '../context/AuthContext'
+import { sparkle } from '../lib/sparkle'
 
 export default function OrderConfirmation() {
   const location = useLocation()
@@ -19,6 +20,26 @@ export default function OrderConfirmation() {
   const [order, setOrder] = useState<ApiOrder | null>(stateOrder ?? null)
   const [paymentStatus, setPaymentStatus] = useState<string | null>(null)
   const [loading, setLoading] = useState(!stateOrder)
+  const checkRef = useRef<HTMLDivElement>(null)
+
+  // Celebrate a successful order once: a gold shower over the check mark.
+  // Remembered per order for this browser tab, so a reload doesn't replay it.
+  const celebrate = Boolean(order) && paymentStatus !== 'processing' &&
+    paymentStatus !== 'requires_payment_method' && paymentStatus !== 'canceled'
+  useEffect(() => {
+    if (!celebrate || !order || loading) return
+    const key = `celebrated-order-${order.id}`
+    if (sessionStorage.getItem(key)) return
+    // Let the page's fade-in start first so the shower lands on the check.
+    // Mark the order as celebrated only when the shower actually plays, so a
+    // cancelled timer (React re-running the effect) doesn't skip it.
+    const t = window.setTimeout(() => {
+      if (!checkRef.current) return
+      sessionStorage.setItem(key, '1')
+      sparkle(checkRef.current, { style: 'shower' })
+    }, 150)
+    return () => window.clearTimeout(t)
+  }, [celebrate, order, loading])
 
   useEffect(() => {
     if (stateOrder) return
@@ -96,7 +117,7 @@ export default function OrderConfirmation() {
   return (
     <div className="container-page max-w-[760px] animate-fade-up py-14 md:py-20">
       <div className="text-center">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-success text-white">
+        <div ref={checkRef} className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-success text-white">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
             <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
