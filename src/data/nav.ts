@@ -51,5 +51,6 @@ export const WOMAN_SUBCATEGORIES: NavItem[] = [
 export const PRIMARY_LINKS: NavItem[] = [
   { label: 'SHOP', to: '/shop' },
   { label: 'COLLECTIONS', to: '/#collections' },
+  { label: 'LOOKBOOK', to: '/lookbook' },
   { label: 'SALE', to: '/shop?sale=true' },
 ]

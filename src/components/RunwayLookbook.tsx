@@ -1,0 +1,494 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import type { Product } from '../types'
+import Price from './Price'
+import ProductImage from './ProductImage'
+import { usePrefersReducedMotion } from '../lib/usePrefersReducedMotion'
+
+/*
+ * Runway lookbook: the looks queue up in depth across the stage, smaller and
+ * softer the further back they stand. Scrolling walks the front look off to
+ * the right while the queue steps forward; the counter rolls over and the
+ * rail beside the stage glides to that look's pieces.
+ *
+ * Adapted from "Runway Fashion Lookbook Carousel" by kedhareswer on 21st.dev
+ * (https://21st.dev/@kedhareswer/components/runway-lookbook). Changes for
+ * MEBFACTORY: our own navbar and fonts instead of its built-in header and
+ * embedded font, the store's colors, photo cards instead of cut-out figures
+ * (our product shots are rectangular), real product links in the rail, no
+ * endless loop, a still list for shoppers who ask for reduced motion, and
+ * windowing so it stays fast with hundreds of looks.
+ *
+ * Speed: only the looks near the front are in the page at any moment (two
+ * that have walked off plus the queue behind, ~11 cards) and only the rail
+ * cards around the current look, so a 200-product runway costs about the
+ * same as a 6-look one. One number, the position, drives everything:
+ * ScrollTrigger maps the page scroll to it and each frame writes straight to
+ * the mounted cards' transforms, without re-rendering React.
+ */
+
+gsap.registerPlugin(ScrollTrigger)
+
+export interface Look {
+  // Stable key: a product id, or the look's title.
+  id: string
+  title: string
+  // School label shown under the title, e.g. "University of Florida".
+  school?: string
+  image?: string
+  alt: string
+  pieces: Product[]
+}
+
+// #region queue geometry
+// Slot -1 has walked off right, 0 is the front, 1-6 wait behind. x is the
+// card's centre and feet its bottom edge, as fractions of the stage; h is its
+// height and blur its softness as fractions of the stage height.
+const SLOTS = [
+  { x: 1.28, feet: 0.93, h: 0.74, blur: 0, alpha: 0 },
+  { x: 0.7, feet: 0.9, h: 0.74, blur: 0, alpha: 1 },
+  { x: 0.44, feet: 0.8, h: 0.54, blur: 0.0022, alpha: 1 },
+  { x: 0.3, feet: 0.73, h: 0.4, blur: 0.0065, alpha: 0.92 },
+  { x: 0.21, feet: 0.69, h: 0.31, blur: 0.011, alpha: 0.72 },
+  { x: 0.14, feet: 0.665, h: 0.25, blur: 0.016, alpha: 0.45 },
+  { x: 0.09, feet: 0.65, h: 0.21, blur: 0.021, alpha: 0.2 },
+  { x: 0.06, feet: 0.64, h: 0.18, blur: 0.026, alpha: 0 },
+]
+// On narrow stages the queue tucks left and the cards shrink to fit.
+const NARROW_X = [1.3, 0.6, 0.33, 0.22, 0.15, 0.1, 0.06, 0.03]
+// Cards are 3:4 photos.
+const CARD_RATIO = 0.75
+// Which looks are in the page: from 2 behind the position (walking off) to
+// the last slot that is still visible.
+const WINDOW_BEHIND = 2
+const WINDOW_AHEAD = SLOTS.length - 1
+
+function pose(d: number, w: number, h: number) {
+  const narrow = w < 0.9 * h
+  const k = narrow ? Math.min(1, w / (0.8 * h)) : 1
+  const s = Math.max(-1, Math.min(SLOTS.length - 2, d)) + 1
+  const i = Math.min(SLOTS.length - 2, Math.floor(s))
+  const t = s - i
+  const a = SLOTS[i]
+  const b = SLOTS[i + 1]
+  const mix = (p: number, q: number) => p + (q - p) * t
+  const base = SLOTS[1].h * h * k
+  return {
+    base,
+    x: (narrow ? mix(NARROW_X[i], NARROW_X[i + 1]) : mix(a.x, b.x)) * w,
+    y: mix(a.feet, b.feet) * h,
+    scale: (mix(a.h, b.h) * h * k) / base,
+    blur: mix(a.blur, b.blur) * h,
+    alpha: mix(a.alpha, b.alpha),
+  }
+}
+
+// Offsets down the rail: the first card of each look, and the total length.
+function railStops(counts: number[], cardH: number, gap: number) {
+  const firstCard: number[] = []
+  const groups: number[] = []
+  let y = 0
+  let c = 0
+  for (const n of counts) {
+    groups.push(y)
+    firstCard.push(c)
+    y += n * (cardH + gap)
+    c += n
+  }
+  return { groups, firstCard, total: y }
+}
+
+// How far the rail has scrolled at position `pos`, gliding between groups.
+function railScroll(pos: number, groups: number[], total: number) {
+  if (!groups.length) return 0
+  const p = Math.max(0, Math.min(groups.length - 1, pos))
+  const i = Math.floor(p)
+  const t = p - i
+  const from = groups[i]
+  const to = i + 1 < groups.length ? groups[i + 1] : total
+  return from + (to - from) * t
+}
+// #endregion
+
+// One digit of the counter; when it changes the new one rolls up.
+function Digit({ ch }: { ch: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    if (!ref.current) return
+    const tw = gsap.fromTo(ref.current, { yPercent: 105 }, { yPercent: 0, duration: 0.45, ease: 'power3.out' })
+    return () => void tw.kill()
+  }, [ch])
+  return (
+    <span className="block h-[1.1em] overflow-hidden leading-[1.1em]">
+      <span ref={ref} className="block">
+        {ch}
+      </span>
+    </span>
+  )
+}
+
+const pad = (n: number, width = 2) => String(n).padStart(width, '0')
+
+interface Props {
+  looks: Look[]
+  title: string
+  kicker?: string
+  blurb?: string
+  // 'h1' for the page's first runway, 'h2' after.
+  headingLevel?: 'h1' | 'h2'
+  // 'look' shows "Look 03"; 'count' shows "03 / 20" (for long product runs).
+  counter?: 'look' | 'count'
+  // Scroll per look, as a fraction of the stage height.
+  scrollPerLook?: number
+  // Extra controls under the title (e.g. school filter buttons).
+  controls?: ReactNode
+  ariaLabel?: string
+}
+
+export default function RunwayLookbook(props: Props) {
+  const reduced = usePrefersReducedMotion()
+  return reduced ? <StillLookbook {...props} /> : <Runway {...props} />
+}
+
+function Runway({
+  looks,
+  title,
+  kicker = 'The lookbook',
+  blurb,
+  headingLevel = 'h1',
+  counter = 'look',
+  scrollPerLook = 0.6,
+  controls,
+  ariaLabel = 'Lookbook',
+}: Props) {
+  const count = looks.length
+  const steps = Math.max(0, count - 1)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const railRef = useRef<HTMLDivElement>(null)
+  // Mounted cards only, keyed by look index / rail card index.
+  const figRefs = useRef(new Map<number, HTMLDivElement>())
+  const cardRefs = useRef(new Map<number, HTMLAnchorElement>())
+  const pos = useRef(0)
+  const trigger = useRef<ScrollTrigger | null>(null)
+  const size = useRef({ w: 1, h: 1, railH: 1 })
+  const [index, setIndex] = useState(0)
+  const [narrow, setNarrow] = useState(false)
+  const [base, setBase] = useState(0)
+
+  const counts = useMemo(() => looks.map((lk) => lk.pieces.length), [looks])
+
+  const render = useCallback(() => {
+    const { w, h, railH } = size.current
+    const p = pos.current
+    for (const [i, el] of figRefs.current) {
+      const d = i - p
+      const q = pose(d, w, h)
+      el.style.transform = `translate3d(${q.x.toFixed(2)}px,${q.y.toFixed(2)}px,0) scale(${q.scale.toFixed(4)})`
+      el.style.filter = q.blur > 0.15 ? `blur(${(q.blur / q.scale).toFixed(2)}px)` : 'none'
+      el.style.opacity = q.alpha.toFixed(3)
+      el.style.visibility = q.alpha < 0.01 ? 'hidden' : 'visible'
+      el.style.zIndex = String(Math.round(400 - d * 40))
+    }
+    const cardH = Math.max(150, railH * 0.47)
+    const gap = 4
+    const stops = railStops(counts, cardH, gap)
+    const scroll = railScroll(p, stops.groups, stops.total)
+    for (const [c, el] of cardRefs.current) {
+      el.style.height = `${cardH}px`
+      el.style.transform = `translate3d(0,${(c * (cardH + gap) - scroll).toFixed(2)}px,0)`
+    }
+    const now = Math.max(0, Math.min(count - 1, Math.round(p)))
+    setIndex((prev) => (prev === now ? prev : now))
+  }, [count, counts])
+
+  // Re-place cards after React mounts new ones into the window.
+  useEffect(() => {
+    render()
+  }, [index, base, narrow, render])
+
+  // Size: the queue is laid out in fractions of the stage.
+  useEffect(() => {
+    const stage = stageRef.current
+    const track = trackRef.current
+    if (!stage || !track) return
+    const ro = new ResizeObserver(() => {
+      setNarrow(track.clientWidth < 768)
+      size.current = {
+        w: stage.clientWidth,
+        h: stage.clientHeight,
+        railH: railRef.current?.clientHeight ?? stage.clientHeight,
+      }
+      setBase(pose(0, stage.clientWidth, stage.clientHeight).base)
+      render()
+    })
+    ro.observe(stage)
+    ro.observe(track)
+    return () => ro.disconnect()
+  }, [render])
+
+  // The page scroll walks the queue; letting go settles on the nearest look.
+  useEffect(() => {
+    const track = trackRef.current
+    if (!track || count < 2) return
+    let target = 0
+    const st = ScrollTrigger.create({
+      trigger: track,
+      start: 'top top',
+      end: 'bottom bottom',
+      snap: { snapTo: 1 / steps, duration: { min: 0.3, max: 0.8 }, delay: 0.1, ease: 'power2.inOut' },
+      onUpdate: (self) => {
+        target = self.progress * steps
+      },
+    })
+    target = st.progress * steps
+    pos.current = target
+    const tick = (_t: number, dt: number) => {
+      const p = pos.current
+      const next = p + (target - p) * (1 - Math.exp(-dt / 140))
+      if (Math.abs(next - p) < 1e-4 && Math.abs(target - p) < 1e-4) return
+      pos.current = Math.abs(target - next) < 1e-4 ? target : next
+      render()
+    }
+    gsap.ticker.add(tick)
+    trigger.current = st
+    // Runways stacked on one page: positions below this one moved.
+    ScrollTrigger.refresh()
+    render()
+    return () => {
+      gsap.ticker.remove(tick)
+      st.kill()
+      trigger.current = null
+    }
+  }, [count, steps, render])
+
+  // Scroll so look `i` stands at the front.
+  const bringForward = (i: number) => {
+    const st = trigger.current
+    if (!st || !steps) return
+    window.scrollTo({ top: st.start + (i / steps) * (st.end - st.start), behavior: 'smooth' })
+  }
+
+  const look = looks[index]
+  const digits = counter === 'count' ? Math.max(2, String(count).length) : 2
+  const number = pad(index + 1, digits)
+
+  // Windowed lists: only what can be seen near the current position.
+  const figStart = Math.max(0, index - WINDOW_BEHIND)
+  const figEnd = Math.min(count - 1, index + WINDOW_AHEAD)
+  const railLooks = { from: Math.max(0, index - 1), to: Math.min(count - 1, index + 2) }
+  const railCards = useMemo(() => {
+    const out: { card: number; look: number; product: Product }[] = []
+    let card = 0
+    looks.forEach((lk, li) => {
+      lk.pieces.forEach((product) => {
+        if (li >= railLooks.from && li <= railLooks.to) out.push({ card, look: li, product })
+        card++
+      })
+    })
+    return out
+  }, [looks, railLooks.from, railLooks.to])
+
+  const Heading = headingLevel
+
+  return (
+    <div
+      ref={trackRef}
+      className="relative"
+      // Pinned stage height + one stretch of scroll per look.
+      style={{ height: `calc(var(--runway-h) * ${1 + steps * scrollPerLook})` }}
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={ariaLabel}
+    >
+      <div className="sticky top-[var(--header-h)] flex h-[var(--runway-h)] overflow-hidden">
+        <div
+          ref={stageRef}
+          className="relative min-w-0 flex-1 overflow-hidden bg-[linear-gradient(90deg,var(--color-bg),var(--color-hero)_62%,var(--color-paper))]"
+        >
+          <div className="pointer-events-none absolute left-[clamp(16px,3.4vw,44px)] right-4 top-[clamp(20px,4.5vh,44px)] z-[500]">
+            <div className="max-w-[min(420px,56%)]">
+              <p className="label text-clay">{kicker}</p>
+              <Heading className="mt-2 font-serif text-[clamp(30px,3.6vw,52px)] leading-[1.05] text-ink">{title}</Heading>
+              {blurb && !narrow && <p className="mt-3 max-w-[320px] text-[14px] leading-relaxed text-muted">{blurb}</p>}
+            </div>
+            {controls && <div className="pointer-events-auto mt-4">{controls}</div>}
+          </div>
+
+          {looks.slice(figStart, figEnd + 1).map((lk, k) => {
+            const i = figStart + k
+            return (
+              <div
+                key={lk.id}
+                ref={(el) => {
+                  if (el) figRefs.current.set(i, el)
+                  else figRefs.current.delete(i)
+                }}
+                // Starts hidden; render() places it on the next frame.
+                style={{ visibility: 'hidden' }}
+                className="absolute left-0 top-0 h-0 w-0 origin-top-left will-change-[transform,filter,opacity]"
+              >
+                <button
+                  type="button"
+                  tabIndex={i === index ? -1 : 0}
+                  aria-label={`Look ${i + 1}: ${lk.title}`}
+                  onClick={() => bringForward(i)}
+                  style={{ height: base, width: base * CARD_RATIO }}
+                  className="absolute bottom-0 left-0 -translate-x-1/2 cursor-pointer overflow-hidden rounded-lg bg-paper shadow-pop"
+                >
+                  <ProductImage
+                    src={lk.image}
+                    alt={lk.alt}
+                    // The front few load first; the rest as they come up.
+                    loading={i <= index + 2 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    className="h-full w-full object-cover"
+                    draggable={false}
+                  />
+                </button>
+              </div>
+            )
+          })}
+
+          <div
+            className={`absolute bottom-[clamp(16px,4vh,36px)] z-[500] ${
+              // On phones the photo runs behind this block, so give it a backing.
+              narrow ? 'left-3 right-3 rounded-lg bg-bg/90 p-3 backdrop-blur-sm' : 'left-[clamp(16px,3.4vw,44px)] right-4'
+            }`}
+          >
+            <p className="flex items-end gap-2 font-serif text-[clamp(26px,2.6vw,38px)] leading-none text-ink" aria-hidden>
+              {counter === 'look' && <span className="text-[0.55em] uppercase tracking-[0.12em] text-muted">Look</span>}
+              <span className="flex [font-variant-numeric:lining-nums_tabular-nums]">
+                {number.split('').map((ch, i) => (
+                  <Digit key={i} ch={ch} />
+                ))}
+              </span>
+              {counter === 'count' && (
+                <span className="text-[0.55em] text-muted [font-variant-numeric:lining-nums]">/ {pad(count, digits)}</span>
+              )}
+            </p>
+            <p className="mt-2 text-[14px] font-medium text-ink">{look?.title}</p>
+            {look?.school && <p className="text-[12px] text-muted">{look.school}</p>}
+            {/* Phones have no room for the rail: the pieces sit here instead. */}
+            {narrow && look && (
+              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                {look.pieces.map((p) => (
+                  <Link
+                    key={p.id}
+                    to={`/product/${p.id}`}
+                    className="flex shrink-0 items-center gap-2 rounded-md bg-surface/95 p-1.5 pr-3 shadow-card"
+                  >
+                    <ProductImage src={p.images?.[0]} alt="" className="h-11 w-9 rounded-sm object-cover" />
+                    <span className="text-[12px] leading-tight text-ink">
+                      {p.name}
+                      <span className="block text-muted">
+                        <Price product={p} />
+                      </span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {!narrow && (
+          <div
+            ref={railRef}
+            className="relative w-[24%] min-w-[220px] max-w-[340px] flex-none overflow-hidden border-l border-border bg-bg"
+            aria-label={`Pieces in look ${index + 1}`}
+          >
+            {railCards.map(({ card, look: li, product }) => (
+              <Link
+                key={`${li}-${product.id}`}
+                ref={(el) => {
+                  if (el) cardRefs.current.set(card, el)
+                  else cardRefs.current.delete(card)
+                }}
+                to={`/product/${product.id}`}
+                tabIndex={li === index ? 0 : -1}
+                aria-hidden={li !== index}
+                style={{ visibility: base ? 'visible' : 'hidden' }}
+                className={`group absolute left-0 right-0 top-0 flex flex-col p-4 will-change-transform ${
+                  card % 2 ? 'bg-bg' : 'bg-hero'
+                }`}
+              >
+                <div className="relative mx-[12%] mb-3 mt-1 min-h-0 flex-1 overflow-hidden rounded-md">
+                  <ProductImage
+                    src={product.images?.[0]}
+                    alt=""
+                    decoding="async"
+                    className="h-full w-full object-cover transition duration-300 ease-snappy group-hover:scale-[1.03]"
+                  />
+                </div>
+                <div className="flex items-end justify-between gap-2">
+                  <div>
+                    <p className="text-[13px] text-ink group-hover:underline group-hover:underline-offset-4">
+                      {product.name}
+                    </p>
+                    <div className="text-[13px]">
+                      <Price product={product} />
+                    </div>
+                  </div>
+                  <span className="text-[12px] font-medium uppercase tracking-[0.08em] text-muted">Shop</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+
+        <p className="sr-only" aria-live="polite">
+          {look ? `${index + 1} of ${count}: ${look.title}` : ''}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+// For shoppers who ask their device to reduce motion: the same looks as a
+// plain list, no pinning, walking or blur.
+function StillLookbook({ looks, title, kicker = 'The lookbook', blurb, headingLevel = 'h1', controls }: Props) {
+  const Heading = headingLevel
+  return (
+    <div className="container-page py-12">
+      <p className="label text-clay">{kicker}</p>
+      <Heading className="mt-2 font-serif text-[40px] leading-tight text-ink">{title}</Heading>
+      {blurb && <p className="mt-3 max-w-[460px] text-[15px] text-muted">{blurb}</p>}
+      {controls && <div className="mt-4">{controls}</div>}
+      <div className="mt-10 grid gap-10 md:grid-cols-2">
+        {looks.map((lk, i) => (
+          <section key={lk.id} aria-label={`Look ${i + 1}: ${lk.title}`} className="grid grid-cols-[2fr_3fr] gap-5">
+            <ProductImage src={lk.image} alt={lk.alt} className="aspect-[3/4] w-full rounded-lg object-cover" />
+            <div>
+              <p className="font-serif text-[26px] text-ink [font-variant-numeric:lining-nums]">Look {pad(i + 1)}</p>
+              <p className="text-[15px] font-medium text-ink">{lk.title}</p>
+              {lk.school && <p className="text-[13px] text-muted">{lk.school}</p>}
+              <ul className="mt-4 space-y-3">
+                {lk.pieces.map((p) => (
+                  <li key={p.id}>
+                    <Link to={`/product/${p.id}`} className="flex items-center gap-3 hover:underline">
+                      <ProductImage src={p.images?.[0]} alt="" className="h-14 w-11 rounded-sm object-cover" />
+                      <span className="text-[14px] text-ink">
+                        {p.name}
+                        <span className="block">
+                          <Price product={p} />
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}

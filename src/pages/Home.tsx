@@ -4,7 +4,7 @@ import HeroSlider from '../components/HeroSlider'
 import CategoryPills from '../components/CategoryPills'
 import ProductCard from '../components/ProductCard'
 import ProductCardSkeleton from '../components/ProductCardSkeleton'
-import ProductCarousel from '../components/ProductCarousel'
+import FeaturedLooks from '../components/FeaturedLooks'
 import SectionHeader from '../components/SectionHeader'
 import Placeholder from '../components/Placeholder'
 import SchoolSelectorModal from '../components/SchoolSelectorModal'
@@ -96,7 +96,7 @@ export default function Home() {
         emptyText={school ? `No new ${schoolLabel} pieces this week. Check back Friday.` : 'New pieces land every Friday.'}
       />
 
-      <EditorialTiles />
+      <FeaturedLooks />
 
       <ProductSection
         kicker="Most loved"
@@ -107,7 +107,7 @@ export default function Home() {
         emptyText="Nothing here yet."
       />
 
-      <ProductCarousel kicker="Keep browsing" title="You might also like" />
+      <EditorialTiles />
     </div>
   )
 }

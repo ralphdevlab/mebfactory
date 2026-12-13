@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { ThemeProvider } from './context/ThemeContext'
 import { AuthProvider } from './context/AuthContext'
@@ -19,6 +20,10 @@ import SizeGuide from './pages/SizeGuide'
 import Changelog from './pages/Changelog'
 import Admin from './pages/Admin'
 
+// Loaded on demand so its animation library (GSAP) doesn't slow down the
+// rest of the store.
+const Lookbook = lazy(() => import('./pages/Lookbook'))
+
 function App() {
   return (
     <BrowserRouter>
@@ -38,6 +43,14 @@ function App() {
                 <Route element={<Layout />}>
                   <Route path="/" element={<Home />} />
                   <Route path="/shop" element={<Shop />} />
+                  <Route
+                    path="/lookbook"
+                    element={
+                      <Suspense fallback={<div className="h-[70vh] animate-pulse bg-hero" />}>
+                        <Lookbook />
+                      </Suspense>
+                    }
+                  />
                   <Route path="/product/:id" element={<ProductDetail />} />
                   <Route path="/cart" element={<Cart />} />
                   <Route path="/login" element={<Login />} />

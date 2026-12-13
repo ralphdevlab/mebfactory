@@ -75,6 +75,7 @@ export default function MobileDrawer({
           />
 
           <DrawerLink to="/#collections" onClick={close}>Collections</DrawerLink>
+          <DrawerLink to="/lookbook" onClick={close}>Lookbook</DrawerLink>
           <DrawerLink to="/shop?sale=true" onClick={close}>SALE</DrawerLink>
 
           <div className="mt-auto border-t border-border">
