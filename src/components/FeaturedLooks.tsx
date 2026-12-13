@@ -66,6 +66,7 @@ export default function FeaturedLooks() {
             title={LOOKBOOK_TITLE}
             blurb={LOOKBOOK_BLURB}
             headingLevel="h2"
+            mode="swipe"
             ariaLabel="Featured looks"
           />
         </Suspense>

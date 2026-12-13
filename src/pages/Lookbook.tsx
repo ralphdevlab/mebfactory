@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import RunwayLookbook, { type Look } from '../components/RunwayLookbook'
 import { usePrefersReducedMotion } from '../lib/usePrefersReducedMotion'
 import ProductCard from '../components/ProductCard'
@@ -30,7 +30,6 @@ export default function Lookbook() {
   const [school, setSchool] = useState(() =>
     CATEGORY_PILLS.some((p) => p.collection === selectedSchool) ? selectedSchool : ALL,
   )
-  const fullRunwayRef = useRef<HTMLDivElement>(null)
 
   // One request for every product; the school buttons filter in the browser.
   useEffect(() => {
@@ -47,10 +46,8 @@ export default function Lookbook() {
 
   const pickSchool = (collection: string) => {
     if (collection === school) return
+    // The runway remounts for the new school and starts at its first piece.
     setSchool(collection)
-    // Start the new runway from its first product.
-    const top = fullRunwayRef.current?.getBoundingClientRect().top
-    if (top !== undefined) window.scrollTo({ top: window.scrollY + top - 60, behavior: 'auto' })
   }
 
   const schoolButtons = (
@@ -103,12 +100,13 @@ export default function Lookbook() {
           kicker="Featured looks"
           title={LOOKBOOK_TITLE}
           blurb={LOOKBOOK_BLURB}
+          mode="swipe"
           ariaLabel="Featured looks"
         />
       )}
 
       {products && (
-        <div ref={fullRunwayRef}>
+        <div>
           {reduced ? (
             <div className="container-page py-12">
               <p className="label text-clay">The full runway</p>
@@ -129,9 +127,7 @@ export default function Lookbook() {
               title={fullTitle}
               headingLevel="h2"
               counter="count"
-              // Shorter scroll per product than the featured looks, so a
-              // school's ~20 pieces walk by in a few screens.
-              scrollPerLook={0.35}
+              mode="swipe"
               controls={schoolButtons}
               ariaLabel="All products runway"
             />

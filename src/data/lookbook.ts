@@ -15,7 +15,7 @@ export interface LookConfig {
 
 export const LOOKBOOK_TITLE = 'Game day, every day'
 export const LOOKBOOK_BLURB =
-  'Six looks from our college capsules, styled head to toe. Tap any piece to shop it.'
+  'Six looks from our college capsules, styled head to toe. Swipe through them and tap any piece to shop it.'
 
 export const LOOKS: LookConfig[] = [
   { title: 'Game day', collection: 'uf', pieces: ['UF Oversized Hoodie', 'UF Biker Shorts'] },

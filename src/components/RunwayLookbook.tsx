@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -145,7 +145,11 @@ interface Props {
   headingLevel?: 'h1' | 'h2'
   // 'look' shows "Look 03"; 'count' shows "03 / 20" (for long product runs).
   counter?: 'look' | 'count'
-  // Scroll per look, as a fraction of the stage height.
+  // 'scroll': the page scroll walks the runway (the stage pins while it
+  // does). 'swipe': the stage scrolls by like any section, and shoppers
+  // drag or swipe sideways (or use the arrows) to walk it.
+  mode?: 'scroll' | 'swipe'
+  // Scroll per look, as a fraction of the stage height ('scroll' mode).
   scrollPerLook?: number
   // Extra controls under the title (e.g. school filter buttons).
   controls?: ReactNode
@@ -164,6 +168,7 @@ function Runway({
   blurb,
   headingLevel = 'h1',
   counter = 'look',
+  mode = 'scroll',
   scrollPerLook = 0.6,
   controls,
   ariaLabel = 'Lookbook',
@@ -177,6 +182,8 @@ function Runway({
   const figRefs = useRef(new Map<number, HTMLDivElement>())
   const cardRefs = useRef(new Map<number, HTMLAnchorElement>())
   const pos = useRef(0)
+  // Where the position is heading; each frame eases pos toward it.
+  const target = useRef(0)
   const trigger = useRef<ScrollTrigger | null>(null)
   const size = useRef({ w: 1, h: 1, railH: 1 })
   const [index, setIndex] = useState(0)
@@ -234,43 +241,138 @@ function Runway({
     return () => ro.disconnect()
   }, [render])
 
-  // The page scroll walks the queue; letting go settles on the nearest look.
+  // Each frame, ease the position toward its target and redraw.
+  useEffect(() => {
+    const tick = (_t: number, dt: number) => {
+      const p = pos.current
+      const goal = target.current
+      const next = p + (goal - p) * (1 - Math.exp(-dt / 140))
+      if (Math.abs(next - p) < 1e-4 && Math.abs(goal - p) < 1e-4) return
+      pos.current = Math.abs(goal - next) < 1e-4 ? goal : next
+      render()
+    }
+    gsap.ticker.add(tick)
+    return () => gsap.ticker.remove(tick)
+  }, [render])
+
+  // 'scroll' mode: the page scroll walks the queue; letting go settles on
+  // the nearest look.
   useEffect(() => {
     const track = trackRef.current
-    if (!track || count < 2) return
-    let target = 0
+    if (mode !== 'scroll' || !track || count < 2) return
     const st = ScrollTrigger.create({
       trigger: track,
       start: 'top top',
       end: 'bottom bottom',
       snap: { snapTo: 1 / steps, duration: { min: 0.3, max: 0.8 }, delay: 0.1, ease: 'power2.inOut' },
       onUpdate: (self) => {
-        target = self.progress * steps
+        target.current = self.progress * steps
       },
     })
-    target = st.progress * steps
-    pos.current = target
-    const tick = (_t: number, dt: number) => {
-      const p = pos.current
-      const next = p + (target - p) * (1 - Math.exp(-dt / 140))
-      if (Math.abs(next - p) < 1e-4 && Math.abs(target - p) < 1e-4) return
-      pos.current = Math.abs(target - next) < 1e-4 ? target : next
-      render()
-    }
-    gsap.ticker.add(tick)
+    target.current = st.progress * steps
+    pos.current = target.current
     trigger.current = st
     // Runways stacked on one page: positions below this one moved.
     ScrollTrigger.refresh()
     render()
     return () => {
-      gsap.ticker.remove(tick)
       st.kill()
       trigger.current = null
     }
-  }, [count, steps, render])
+  }, [mode, count, steps, render])
 
-  // Scroll so look `i` stands at the front.
+  const clampLook = (p: number) => Math.max(0, Math.min(steps, p))
+  const go = (i: number) => {
+    target.current = clampLook(i)
+  }
+
+  // 'swipe' mode: dragging left to right walks the front look off to the
+  // right and brings the next one forward; right to left brings it back.
+  // Vertical moves are left to the page, so scrolling passes straight by.
+  const drag = useRef<{
+    x: number
+    y: number
+    start: number
+    lastX: number
+    lastT: number
+    v: number
+    active: boolean
+  } | null>(null)
+  // A drag shouldn't also count as a click on the card under it.
+  const suppressClick = useRef(false)
+  // Half the stage width of drag moves one look.
+  const span = () => Math.max(200, size.current.w * 0.5)
+  // A little give past the first and last look.
+  const withGive = (p: number) => Math.max(-0.25, Math.min(steps + 0.25, p))
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (mode !== 'swipe' || e.button !== 0) return
+    suppressClick.current = false
+    drag.current = { x: e.clientX, y: e.clientY, start: pos.current, lastX: e.clientX, lastT: e.timeStamp, v: 0, active: false }
+  }
+  const onPointerMove = (e: PointerEvent) => {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x
+    const dy = e.clientY - d.y
+    if (!d.active) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+      // Mostly vertical: it's a page scroll, not a swipe.
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        drag.current = null
+        return
+      }
+      d.active = true
+      stageRef.current?.setPointerCapture(e.pointerId)
+    }
+    const dt = e.timeStamp - d.lastT
+    if (dt > 0) d.v = (e.clientX - d.lastX) / dt
+    d.lastX = e.clientX
+    d.lastT = e.timeStamp
+    // Follow the finger 1:1.
+    const p = withGive(d.start + dx / span())
+    pos.current = p
+    target.current = p
+    render()
+  }
+  const onPointerUp = () => {
+    const d = drag.current
+    drag.current = null
+    if (!d?.active) return
+    suppressClick.current = true
+    // A quick flick carries on to the next look.
+    const projected = pos.current + (d.v * 180) / span()
+    const from = Math.round(d.start)
+    go(Math.max(from - 1, Math.min(from + 1, Math.round(projected))))
+  }
+
+  // Trackpads: a sideways two-finger swipe walks the runway the same way.
+  useEffect(() => {
+    const stage = stageRef.current
+    if (mode !== 'swipe' || !stage) return
+    let settle: ReturnType<typeof setTimeout> | undefined
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+      e.preventDefault()
+      const p = withGive(pos.current - e.deltaX / span())
+      pos.current = p
+      target.current = p
+      render()
+      clearTimeout(settle)
+      settle = setTimeout(() => go(Math.round(pos.current)), 120)
+    }
+    stage.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      stage.removeEventListener('wheel', onWheel)
+      clearTimeout(settle)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, steps, render])
+
+  // Bring look `i` to the front: scroll there in 'scroll' mode, walk there
+  // in 'swipe' mode.
   const bringForward = (i: number) => {
+    if (mode === 'swipe') return go(i)
     const st = trigger.current
     if (!st || !steps) return
     window.scrollTo({ top: st.start + (i / steps) * (st.end - st.start), behavior: 'smooth' })
@@ -302,8 +404,15 @@ function Runway({
     <div
       ref={trackRef}
       className="relative"
-      // Pinned stage height + one stretch of scroll per look.
-      style={{ height: `calc(var(--runway-h) * ${1 + steps * scrollPerLook})` }}
+      // 'scroll': pinned stage height + one stretch of scroll per look.
+      style={{
+        height: mode === 'scroll' ? `calc(var(--runway-h) * ${1 + steps * scrollPerLook})` : 'var(--runway-h)',
+      }}
+      onKeyDown={(e) => {
+        if (mode !== 'swipe') return
+        if (e.key === 'ArrowRight') go(index + 1)
+        else if (e.key === 'ArrowLeft') go(index - 1)
+      }}
       role="region"
       aria-roledescription="carousel"
       aria-label={ariaLabel}
@@ -311,7 +420,19 @@ function Runway({
       <div className="sticky top-[var(--header-h)] flex h-[var(--runway-h)] overflow-hidden">
         <div
           ref={stageRef}
-          className="relative min-w-0 flex-1 overflow-hidden bg-[linear-gradient(90deg,var(--color-bg),var(--color-hero)_62%,var(--color-paper))]"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onClickCapture={(e) => {
+            if (!suppressClick.current) return
+            suppressClick.current = false
+            e.preventDefault()
+            e.stopPropagation()
+          }}
+          className={`relative min-w-0 flex-1 overflow-hidden ${
+            mode === 'swipe' ? 'cursor-grab touch-pan-y select-none active:cursor-grabbing' : ''
+          } bg-[linear-gradient(90deg,var(--color-bg),var(--color-hero)_62%,var(--color-paper))]`}
         >
           <div className="pointer-events-none absolute left-[clamp(16px,3.4vw,44px)] right-4 top-[clamp(20px,4.5vh,44px)] z-[500]">
             <div className="max-w-[min(420px,56%)]">
@@ -363,6 +484,7 @@ function Runway({
               narrow ? 'left-3 right-3 rounded-lg bg-bg/90 p-3 backdrop-blur-sm' : 'left-[clamp(16px,3.4vw,44px)] right-4'
             }`}
           >
+            <div className="flex items-end justify-between gap-3">
             <p className="flex items-end gap-2 font-serif text-[clamp(26px,2.6vw,38px)] leading-none text-ink" aria-hidden>
               {counter === 'look' && <span className="text-[0.55em] uppercase tracking-[0.12em] text-muted">Look</span>}
               <span className="flex [font-variant-numeric:lining-nums_tabular-nums]">
@@ -374,6 +496,28 @@ function Runway({
                 <span className="text-[0.55em] text-muted [font-variant-numeric:lining-nums]">/ {pad(count, digits)}</span>
               )}
             </p>
+            {mode === 'swipe' && count > 1 && (
+              <div className="flex gap-2">
+                {[
+                  { label: 'Previous look', to: index - 1, off: index === 0, d: 'M15 18l-6-6 6-6' },
+                  { label: 'Next look', to: index + 1, off: index === steps, d: 'M9 18l6-6-6-6' },
+                ].map((b) => (
+                  <button
+                    key={b.label}
+                    type="button"
+                    aria-label={b.label}
+                    disabled={b.off}
+                    onClick={() => go(b.to)}
+                    className="grid h-10 w-10 place-items-center rounded-full border border-border bg-surface text-ink shadow-card transition-[transform,opacity] duration-150 ease-snappy hover:border-ink/40 active:scale-[0.94] disabled:opacity-35"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d={b.d} />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            )}
+            </div>
             <p className="mt-2 text-[14px] font-medium text-ink">{look?.title}</p>
             {look?.school && <p className="text-[12px] text-muted">{look.school}</p>}
             {/* Phones have no room for the rail: the pieces sit here instead. */}
