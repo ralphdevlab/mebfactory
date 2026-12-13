@@ -185,7 +185,12 @@ function Runway({
   // Where the position is heading; each frame eases pos toward it.
   const target = useRef(0)
   const trigger = useRef<ScrollTrigger | null>(null)
-  const size = useRef({ w: 1, h: 1, railH: 1 })
+  // h is the height the queue is laid out in and yShift moves it down the
+  // stage; on wide stages that's the whole stage, on phones the gap
+  // between the heading and the info below.
+  const size = useRef({ w: 1, h: 1, yShift: 0, railH: 1 })
+  const headRef = useRef<HTMLDivElement>(null)
+  const infoRef = useRef<HTMLDivElement>(null)
   const [index, setIndex] = useState(0)
   const [narrow, setNarrow] = useState(false)
   const [base, setBase] = useState(0)
@@ -193,12 +198,12 @@ function Runway({
   const counts = useMemo(() => looks.map((lk) => lk.pieces.length), [looks])
 
   const render = useCallback(() => {
-    const { w, h, railH } = size.current
+    const { w, h, yShift, railH } = size.current
     const p = pos.current
     for (const [i, el] of figRefs.current) {
       const d = i - p
       const q = pose(d, w, h)
-      el.style.transform = `translate3d(${q.x.toFixed(2)}px,${q.y.toFixed(2)}px,0) scale(${q.scale.toFixed(4)})`
+      el.style.transform = `translate3d(${q.x.toFixed(2)}px,${(q.y + yShift).toFixed(2)}px,0) scale(${q.scale.toFixed(4)})`
       el.style.filter = q.blur > 0.15 ? `blur(${(q.blur / q.scale).toFixed(2)}px)` : 'none'
       el.style.opacity = q.alpha.toFixed(3)
       el.style.visibility = q.alpha < 0.01 ? 'hidden' : 'visible'
@@ -226,18 +231,37 @@ function Runway({
     const stage = stageRef.current
     const track = trackRef.current
     if (!stage || !track) return
-    const ro = new ResizeObserver(() => {
-      setNarrow(track.clientWidth < 768)
-      size.current = {
-        w: stage.clientWidth,
-        h: stage.clientHeight,
-        railH: railRef.current?.clientHeight ?? stage.clientHeight,
+    const measure = () => {
+      const isNarrow = track.clientWidth < 768
+      setNarrow(isNarrow)
+      const w = stage.clientWidth
+      let h = stage.clientHeight
+      let yShift = 0
+      const head = headRef.current
+      const info = infoRef.current
+      if (isNarrow && head && info) {
+        // Phones: the photos fill the space between the heading and the
+        // info block instead of running underneath them.
+        const top = head.offsetTop + head.offsetHeight + 12
+        const box = Math.max(160, info.offsetTop - 12 - top)
+        // Lay out in a taller frame so the front card spans the box (its
+        // top sits at 0.16 and its bottom at 0.9 of the frame), then
+        // centre it in the box if it's narrower-limited.
+        h = box / 0.74
+        const cardH = pose(0, w, h).base
+        yShift = top - 0.16 * h - (box - cardH) / 2
       }
-      setBase(pose(0, stage.clientWidth, stage.clientHeight).base)
+      size.current = { w, h, yShift, railH: railRef.current?.clientHeight ?? stage.clientHeight }
+      setBase(pose(0, w, h).base)
       render()
-    })
+    }
+    const ro = new ResizeObserver(measure)
     ro.observe(stage)
     ro.observe(track)
+    // The heading and info change height with the look and the school
+    // buttons; the photo box follows.
+    if (headRef.current) ro.observe(headRef.current)
+    if (infoRef.current) ro.observe(infoRef.current)
     return () => ro.disconnect()
   }, [render])
 
@@ -285,6 +309,8 @@ function Runway({
   const go = (i: number) => {
     target.current = clampLook(i)
   }
+  // One look on from where the runway is heading, so quick taps add up.
+  const step = (by: number) => go(Math.round(target.current) + by)
 
   // 'swipe' mode: dragging left to right walks the front look off to the
   // right and brings the next one forward; right to left brings it back.
@@ -410,8 +436,8 @@ function Runway({
       }}
       onKeyDown={(e) => {
         if (mode !== 'swipe') return
-        if (e.key === 'ArrowRight') go(index + 1)
-        else if (e.key === 'ArrowLeft') go(index - 1)
+        if (e.key === 'ArrowRight') step(1)
+        else if (e.key === 'ArrowLeft') step(-1)
       }}
       role="region"
       aria-roledescription="carousel"
@@ -434,8 +460,11 @@ function Runway({
             mode === 'swipe' ? 'cursor-grab touch-pan-y select-none active:cursor-grabbing' : ''
           } bg-[linear-gradient(90deg,var(--color-bg),var(--color-hero)_62%,var(--color-paper))]`}
         >
-          <div className="pointer-events-none absolute left-[clamp(16px,3.4vw,44px)] right-4 top-[clamp(20px,4.5vh,44px)] z-[500]">
-            <div className="max-w-[min(420px,56%)]">
+          <div
+            ref={headRef}
+            className="pointer-events-none absolute left-[clamp(16px,3.4vw,44px)] right-4 top-[clamp(20px,4.5vh,44px)] z-[500]"
+          >
+            <div className={narrow ? '' : 'max-w-[min(420px,56%)]'}>
               <p className="label text-clay">{kicker}</p>
               <Heading className="mt-2 font-serif text-[clamp(30px,3.6vw,52px)] leading-[1.05] text-ink">{title}</Heading>
               {blurb && !narrow && <p className="mt-3 max-w-[320px] text-[14px] leading-relaxed text-muted">{blurb}</p>}
@@ -479,9 +508,9 @@ function Runway({
           })}
 
           <div
-            className={`absolute bottom-[clamp(16px,4vh,36px)] z-[500] ${
-              // On phones the photo runs behind this block, so give it a backing.
-              narrow ? 'left-3 right-3 rounded-lg bg-bg/90 p-3 backdrop-blur-sm' : 'left-[clamp(16px,3.4vw,44px)] right-4'
+            ref={infoRef}
+            className={`absolute z-[500] ${
+              narrow ? 'bottom-4 left-4 right-4' : 'bottom-[clamp(16px,4vh,36px)] left-[clamp(16px,3.4vw,44px)] right-4'
             }`}
           >
             <div className="flex items-end justify-between gap-3">
@@ -499,15 +528,15 @@ function Runway({
             {mode === 'swipe' && count > 1 && (
               <div className="flex gap-2">
                 {[
-                  { label: 'Previous look', to: index - 1, off: index === 0, d: 'M15 18l-6-6 6-6' },
-                  { label: 'Next look', to: index + 1, off: index === steps, d: 'M9 18l6-6-6-6' },
+                  { label: 'Previous look', step: -1, off: index === 0, d: 'M15 18l-6-6 6-6' },
+                  { label: 'Next look', step: 1, off: index === steps, d: 'M9 18l6-6-6-6' },
                 ].map((b) => (
                   <button
                     key={b.label}
                     type="button"
                     aria-label={b.label}
                     disabled={b.off}
-                    onClick={() => go(b.to)}
+                    onClick={() => step(b.step)}
                     className="grid h-10 w-10 place-items-center rounded-full border border-border bg-surface text-ink shadow-card transition-[transform,opacity] duration-150 ease-snappy hover:border-ink/40 active:scale-[0.94] disabled:opacity-35"
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -522,16 +551,17 @@ function Runway({
             {look?.school && <p className="text-[12px] text-muted">{look.school}</p>}
             {/* Phones have no room for the rail: the pieces sit here instead. */}
             {narrow && look && (
-              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+              // Two equal columns so every card fits; long names wrap.
+              <div className="mt-3 grid grid-cols-2 gap-2">
                 {look.pieces.map((p) => (
                   <Link
                     key={p.id}
                     to={`/product/${p.id}`}
-                    className="flex shrink-0 items-center gap-2 rounded-md bg-surface/95 p-1.5 pr-3 shadow-card"
+                    className="flex min-w-0 items-center gap-2 rounded-md bg-surface p-1.5 pr-2 shadow-card"
                   >
-                    <ProductImage src={p.images?.[0]} alt="" className="h-11 w-9 rounded-sm object-cover" />
-                    <span className="text-[12px] leading-tight text-ink">
-                      {p.name}
+                    <ProductImage src={p.images?.[0]} alt="" className="h-12 w-10 shrink-0 rounded-sm object-cover" />
+                    <span className="min-w-0 text-[12px] leading-tight text-ink">
+                      <span className="line-clamp-2">{p.name}</span>
                       <span className="block text-muted">
                         <Price product={p} />
                       </span>
