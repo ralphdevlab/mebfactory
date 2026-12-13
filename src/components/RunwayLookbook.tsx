@@ -85,19 +85,25 @@ function pose(d: number, w: number, h: number) {
   }
 }
 
-// Offsets down the rail: the first card of each look, and the total length.
-function railStops(counts: number[], cardH: number, gap: number) {
-  const firstCard: number[] = []
+// Rail layout: each look's pieces share the rail's full height (two pieces
+// get half each, one piece all of it), so at rest only the current look's
+// cards show and nothing of the next one peeks in. Returns each card's top
+// and height, where each look's group starts, and the total length.
+function railStops(counts: number[], railH: number, gap: number) {
+  const tops: number[] = []
+  const heights: number[] = []
   const groups: number[] = []
   let y = 0
-  let c = 0
   for (const n of counts) {
     groups.push(y)
-    firstCard.push(c)
-    y += n * (cardH + gap)
-    c += n
+    const cardH = (railH - gap * (n - 1)) / Math.max(1, n)
+    for (let j = 0; j < n; j++) {
+      tops.push(y)
+      heights.push(cardH)
+      y += cardH + gap
+    }
   }
-  return { groups, firstCard, total: y }
+  return { tops, heights, groups, total: y }
 }
 
 // How far the rail has scrolled at position `pos`, gliding between groups.
@@ -209,13 +215,11 @@ function Runway({
       el.style.visibility = q.alpha < 0.01 ? 'hidden' : 'visible'
       el.style.zIndex = String(Math.round(400 - d * 40))
     }
-    const cardH = Math.max(150, railH * 0.47)
-    const gap = 4
-    const stops = railStops(counts, cardH, gap)
+    const stops = railStops(counts, railH, 4)
     const scroll = railScroll(p, stops.groups, stops.total)
     for (const [c, el] of cardRefs.current) {
-      el.style.height = `${cardH}px`
-      el.style.transform = `translate3d(0,${(c * (cardH + gap) - scroll).toFixed(2)}px,0)`
+      el.style.height = `${stops.heights[c]}px`
+      el.style.transform = `translate3d(0,${(stops.tops[c] - scroll).toFixed(2)}px,0)`
     }
     const now = Math.max(0, Math.min(count - 1, Math.round(p)))
     setIndex((prev) => (prev === now ? prev : now))
