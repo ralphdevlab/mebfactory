@@ -106,6 +106,20 @@ export default function Lookbook() {
         />
       )}
 
+      {/* A deliberate break between the two runways, so their stages and
+          rails don't run into each other. */}
+      {featured.length > 0 && products && (
+        <div aria-hidden className="bg-charcoal">
+          <div className="container-page flex items-center gap-4 py-6 md:py-7">
+            <span className="h-px flex-1 bg-white/15" />
+            <span className="h-1.5 w-1.5 rotate-45 bg-gold" />
+            <span className="label whitespace-nowrap text-white/80">Every piece, every school</span>
+            <span className="h-1.5 w-1.5 rotate-45 bg-gold" />
+            <span className="h-px flex-1 bg-white/15" />
+          </div>
+        </div>
+      )}
+
       {products && (
         <div>
           {reduced ? (

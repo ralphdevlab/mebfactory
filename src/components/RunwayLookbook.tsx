@@ -59,6 +59,10 @@ const SLOTS = [
 // Drift: one look every 4.5s, holding still for 1.5s after a swipe.
 const DRIFT_MS = 4500
 const DRIFT_REST_MS = 1500
+// Holding an arrow: after 300ms the looks float that way, building up to
+// 10 looks a second.
+const HOLD_DELAY_MS = 300
+const HOLD_MAX_SPEED = 10
 // On narrow stages the queue tucks left and the cards shrink to fit.
 const NARROW_X = [1.3, 0.6, 0.33, 0.22, 0.15, 0.1, 0.06, 0.03]
 // Cards are 3:4 photos.
@@ -306,9 +310,30 @@ function Runway({
   }, [])
   // #endregion
 
+  // Press and hold an arrow: after a short hold the looks float that way,
+  // faster the longer it's held.
+  const hold = useRef<{ dir: number; start: number; active: boolean } | null>(null)
+  // When the last hold ended, so the click that follows its release isn't
+  // also counted as a one-look tap.
+  const holdEndedAt = useRef(0)
+
   // Each frame, ease the position toward its target and redraw.
   useEffect(() => {
     const tick = (_t: number, dt: number) => {
+      const h = hold.current
+      if (h) {
+        const held = performance.now() - h.start
+        if (held > HOLD_DELAY_MS) {
+          h.active = true
+          driftLeg.current = null
+          // Looks per second: starts at a brisk walk and builds up.
+          const speed = Math.min(HOLD_MAX_SPEED, 1.5 + 4 * ((held - HOLD_DELAY_MS) / 1000))
+          const p = Math.max(0, Math.min(steps, pos.current + (h.dir * speed * dt) / 1000))
+          pos.current = target.current = p
+          render()
+          return
+        }
+      }
       // Drift: glide one look every DRIFT_MS, easing in and out so each
       // look lingers at the front before the next floats up. Turns
       // around at either end.
@@ -386,6 +411,24 @@ function Runway({
     target.current = clampLook(i)
   }
   // One look on from where the runway is heading, so quick taps add up.
+  const startHold = (e: PointerEvent, dir: number) => {
+    if (e.button !== 0) return
+    hold.current = { dir, start: performance.now(), active: false }
+    // Released anywhere (the finger may slide off the button).
+    const end = () => {
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      const h = hold.current
+      hold.current = null
+      if (!h?.active) return
+      holdEndedAt.current = performance.now()
+      // Settle on the next look in the held direction, then drift on that way.
+      touched(h.dir)
+      go(h.dir > 0 ? Math.ceil(pos.current - 0.05) : Math.floor(pos.current + 0.05))
+    }
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
   const step = (by: number) => {
     touched(by)
     go(Math.round(target.current) + by)
@@ -637,9 +680,19 @@ function Runway({
                     key={b.label}
                     type="button"
                     aria-label={b.label}
-                    disabled={b.off}
-                    onClick={() => step(b.step)}
-                    className="grid h-10 w-10 place-items-center rounded-full border border-border bg-surface text-ink shadow-card transition-[transform,opacity] duration-150 ease-snappy hover:border-ink/40 active:scale-[0.94] disabled:opacity-35"
+                    // aria-disabled rather than disabled: a disabled button stops
+                    // getting pointer events, which would strand a hold that
+                    // reaches the end.
+                    aria-disabled={b.off}
+                    onPointerDown={(e) => !b.off && startHold(e, b.step)}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onClick={() => {
+                      if (performance.now() - holdEndedAt.current < 400) return
+                      if (!b.off) step(b.step)
+                    }}
+                    className={`grid h-10 w-10 touch-manipulation select-none place-items-center rounded-full border border-border bg-surface text-ink shadow-card transition-[transform,opacity] duration-150 ease-snappy [-webkit-touch-callout:none] active:scale-[0.94] ${
+                      b.off ? 'cursor-default opacity-35' : 'hover:border-ink/40'
+                    }`}
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       <path d={b.d} />
