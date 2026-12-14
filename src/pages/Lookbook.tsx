@@ -101,6 +101,7 @@ export default function Lookbook() {
           title={LOOKBOOK_TITLE}
           blurb={LOOKBOOK_BLURB}
           mode="swipe"
+          drift
           ariaLabel="Featured looks"
         />
       )}
@@ -128,6 +129,7 @@ export default function Lookbook() {
               headingLevel="h2"
               counter="count"
               mode="swipe"
+              drift
               controls={schoolButtons}
               ariaLabel="All products runway"
             />

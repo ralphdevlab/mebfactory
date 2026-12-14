@@ -67,6 +67,7 @@ export default function FeaturedLooks() {
             blurb={LOOKBOOK_BLURB}
             headingLevel="h2"
             mode="swipe"
+            drift
             ariaLabel="Featured looks"
           />
         </Suspense>

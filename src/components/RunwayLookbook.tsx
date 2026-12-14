@@ -56,6 +56,9 @@ const SLOTS = [
   { x: 0.09, feet: 0.65, h: 0.21, blur: 0.021, alpha: 0.2 },
   { x: 0.06, feet: 0.64, h: 0.18, blur: 0.026, alpha: 0 },
 ]
+// Drift: one look every 4.5s, holding still for 1.5s after a swipe.
+const DRIFT_MS = 4500
+const DRIFT_REST_MS = 1500
 // On narrow stages the queue tucks left and the cards shrink to fit.
 const NARROW_X = [1.3, 0.6, 0.33, 0.22, 0.15, 0.1, 0.06, 0.03]
 // Cards are 3:4 photos.
@@ -155,6 +158,9 @@ interface Props {
   // does). 'swipe': the stage scrolls by like any section, and shoppers
   // drag or swipe sideways (or use the arrows) to walk it.
   mode?: 'scroll' | 'swipe'
+  // 'swipe' mode only: keep floating slowly from look to look on its own,
+  // in the direction of the shopper's last swipe.
+  drift?: boolean
   // Scroll per look, as a fraction of the stage height ('scroll' mode).
   scrollPerLook?: number
   // Extra controls under the title (e.g. school filter buttons).
@@ -175,6 +181,7 @@ function Runway({
   headingLevel = 'h1',
   counter = 'look',
   mode = 'scroll',
+  drift = false,
   scrollPerLook = 0.6,
   controls,
   ariaLabel = 'Lookbook',
@@ -269,9 +276,74 @@ function Runway({
     return () => ro.disconnect()
   }, [render])
 
+  // #region drift
+  // Floating: +1 drifts forward, -1 back; set by the last swipe or arrow.
+  const driftDir = useRef(1)
+  const [playing, setPlaying] = useState(true)
+  const driftOn = drift && mode === 'swipe' && playing && count > 1
+  // Paused while the pointer rests on the pieces or controls (so they can
+  // be clicked), while a control has keyboard focus, and off screen.
+  const hoverPause = useRef(false)
+  const focusPause = useRef(false)
+  const onScreen = useRef(false)
+  // Hold still for a moment after the shopper moves it themselves.
+  const lastTouch = useRef(0)
+  const driftLeg = useRef<{ from: number; u: number } | null>(null)
+  const touched = (dir?: number) => {
+    lastTouch.current = performance.now()
+    driftLeg.current = null
+    if (dir) driftDir.current = dir > 0 ? 1 : -1
+  }
+
+  useEffect(() => {
+    const track = trackRef.current
+    if (!track) return
+    const io = new IntersectionObserver(([e]) => {
+      onScreen.current = e.isIntersecting
+    })
+    io.observe(track)
+    return () => io.disconnect()
+  }, [])
+  // #endregion
+
   // Each frame, ease the position toward its target and redraw.
   useEffect(() => {
     const tick = (_t: number, dt: number) => {
+      // Drift: glide one look every DRIFT_MS, easing in and out so each
+      // look lingers at the front before the next floats up. Turns
+      // around at either end.
+      const canDrift =
+        driftOn &&
+        !drag.current &&
+        !hoverPause.current &&
+        !focusPause.current &&
+        onScreen.current &&
+        performance.now() - lastTouch.current > DRIFT_REST_MS &&
+        Math.abs(pos.current - Math.round(pos.current)) < 0.01
+      if (canDrift || (driftOn && driftLeg.current && !drag.current && !hoverPause.current && !focusPause.current)) {
+        let leg = driftLeg.current
+        if (!leg) leg = driftLeg.current = { from: Math.round(pos.current), u: 0 }
+        let to = leg.from + driftDir.current
+        if (to < 0 || to > steps) {
+          driftDir.current = -driftDir.current
+          to = leg.from + driftDir.current
+        }
+        leg.u += dt / DRIFT_MS
+        if (leg.u >= 1) {
+          driftLeg.current = null
+          pos.current = target.current = to
+        } else {
+          const e = leg.u - Math.sin(2 * Math.PI * leg.u) / (2 * Math.PI)
+          pos.current = target.current = leg.from + (to - leg.from) * e
+        }
+        render()
+        return
+      }
+      // A pause mid-glide settles on the nearest look.
+      if (driftLeg.current) {
+        driftLeg.current = null
+        target.current = Math.round(pos.current)
+      }
       const p = pos.current
       const goal = target.current
       const next = p + (goal - p) * (1 - Math.exp(-dt / 140))
@@ -281,7 +353,7 @@ function Runway({
     }
     gsap.ticker.add(tick)
     return () => gsap.ticker.remove(tick)
-  }, [render])
+  }, [render, driftOn, steps])
 
   // 'scroll' mode: the page scroll walks the queue; letting go settles on
   // the nearest look.
@@ -314,7 +386,10 @@ function Runway({
     target.current = clampLook(i)
   }
   // One look on from where the runway is heading, so quick taps add up.
-  const step = (by: number) => go(Math.round(target.current) + by)
+  const step = (by: number) => {
+    touched(by)
+    go(Math.round(target.current) + by)
+  }
 
   // 'swipe' mode: dragging left to right walks the front look off to the
   // right and brings the next one forward; right to left brings it back.
@@ -338,6 +413,7 @@ function Runway({
   const onPointerDown = (e: PointerEvent) => {
     if (mode !== 'swipe' || e.button !== 0) return
     suppressClick.current = false
+    touched()
     drag.current = { x: e.clientX, y: e.clientY, start: pos.current, lastX: e.clientX, lastT: e.timeStamp, v: 0, active: false }
   }
   const onPointerMove = (e: PointerEvent) => {
@@ -373,7 +449,10 @@ function Runway({
     // A quick flick carries on to the next look.
     const projected = pos.current + (d.v * 180) / span()
     const from = Math.round(d.start)
-    go(Math.max(from - 1, Math.min(from + 1, Math.round(projected))))
+    const to = Math.max(from - 1, Math.min(from + 1, Math.round(projected)))
+    // Drift on the way the shopper swiped.
+    touched(Math.sign(pos.current - d.start))
+    go(to)
   }
 
   // Trackpads: a sideways two-finger swipe walks the runway the same way.
@@ -384,6 +463,7 @@ function Runway({
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
       e.preventDefault()
+      touched(-e.deltaX)
       const p = withGive(pos.current - e.deltaX / span())
       pos.current = p
       target.current = p
@@ -402,7 +482,10 @@ function Runway({
   // Bring look `i` to the front: scroll there in 'scroll' mode, walk there
   // in 'swipe' mode.
   const bringForward = (i: number) => {
-    if (mode === 'swipe') return go(i)
+    if (mode === 'swipe') {
+      touched(i - pos.current)
+      return go(i)
+    }
     const st = trigger.current
     if (!st || !steps) return
     window.scrollTo({ top: st.start + (i / steps) * (st.end - st.start), behavior: 'smooth' })
@@ -437,6 +520,12 @@ function Runway({
       // 'scroll': pinned stage height + one stretch of scroll per look.
       style={{
         height: mode === 'scroll' ? `calc(var(--runway-h) * ${1 + steps * scrollPerLook})` : 'var(--runway-h)',
+      }}
+      onFocus={(e) => {
+        focusPause.current = e.target instanceof HTMLElement && e.target.matches(':focus-visible')
+      }}
+      onBlur={() => {
+        focusPause.current = false
       }}
       onKeyDown={(e) => {
         if (mode !== 'swipe') return
@@ -513,6 +602,12 @@ function Runway({
 
           <div
             ref={infoRef}
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') hoverPause.current = true
+            }}
+            onPointerLeave={() => {
+              hoverPause.current = false
+            }}
             className={`absolute z-[500] ${
               narrow ? 'bottom-4 left-4 right-4' : 'bottom-[clamp(16px,4vh,36px)] left-[clamp(16px,3.4vw,44px)] right-4'
             }`}
@@ -548,6 +643,23 @@ function Runway({
                     </svg>
                   </button>
                 ))}
+                {drift && (
+                  <button
+                    type="button"
+                    aria-label={playing ? 'Pause the runway' : 'Play the runway'}
+                    aria-pressed={!playing}
+                    onClick={() => setPlaying((v) => !v)}
+                    className="order-first grid h-10 w-10 place-items-center rounded-full text-muted transition-[transform,color] duration-150 ease-snappy hover:text-ink active:scale-[0.94]"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                      {playing ? (
+                        <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+                      ) : (
+                        <path d="M8 5.5v13l10.5-6.5z" />
+                      )}
+                    </svg>
+                  </button>
+                )}
               </div>
             )}
             </div>
@@ -580,6 +692,12 @@ function Runway({
         {!narrow && (
           <div
             ref={railRef}
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') hoverPause.current = true
+            }}
+            onPointerLeave={() => {
+              hoverPause.current = false
+            }}
             className="relative w-[24%] min-w-[220px] max-w-[340px] flex-none overflow-hidden border-l border-border bg-bg"
             aria-label={`Pieces in look ${index + 1}`}
           >
@@ -622,7 +740,7 @@ function Runway({
           </div>
         )}
 
-        <p className="sr-only" aria-live="polite">
+        <p className="sr-only" aria-live={driftOn ? 'off' : 'polite'}>
           {look ? `${index + 1} of ${count}: ${look.title}` : ''}
         </p>
       </div>
