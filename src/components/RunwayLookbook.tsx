@@ -589,9 +589,12 @@ function Runway({
                   <ProductImage
                     src={lk.image}
                     alt={lk.alt}
-                    // The front few load first; the rest as they come up.
-                    loading={i <= index + 2 ? 'eager' : 'lazy'}
-                    decoding="async"
+                    // Load straight away: only ~10 cards are ever mounted, and
+                    // iPhone Safari misjudges where these moved cards are, so
+                    // lazy loading (or async decoding) can leave them blank
+                    // until the page is scrolled. The front few go first.
+                    loading="eager"
+                    fetchPriority={i <= index + 1 ? 'high' : 'low'}
                     className="h-full w-full object-cover"
                     draggable={false}
                   />
@@ -675,7 +678,7 @@ function Runway({
                     to={`/product/${p.id}`}
                     className="flex min-w-0 items-center gap-2 rounded-md bg-surface p-1.5 pr-2 shadow-card"
                   >
-                    <ProductImage src={p.images?.[0]} alt="" className="h-12 w-10 shrink-0 rounded-sm object-cover" />
+                    <ProductImage src={p.images?.[0]} alt="" loading="eager" className="h-12 w-10 shrink-0 rounded-sm object-cover" />
                     <span className="min-w-0 text-[12px] leading-tight text-ink">
                       <span className="line-clamp-2">{p.name}</span>
                       <span className="block text-muted">
@@ -720,7 +723,7 @@ function Runway({
                   <ProductImage
                     src={product.images?.[0]}
                     alt=""
-                    decoding="async"
+                    loading="eager"
                     className="h-full w-full object-cover transition duration-300 ease-snappy group-hover:scale-[1.03]"
                   />
                 </div>
