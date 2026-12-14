@@ -60,6 +60,23 @@
   }
 }
 
+/* Hero: the photo drifts slowly closer while its slide shows. */
+@keyframes hero-zoom {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+/* Hero: each slat of the incoming photo rises into place. */
+@keyframes hero-slat {
+  from { clip-path: inset(100% var(--r) 0 var(--l)); }
+  to { clip-path: inset(0 var(--r) 0 var(--l)); }
+}
+/* Hero: the current slide's progress bar fills; when it ends, the next
+   slide comes. */
+@keyframes hero-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
 @layer base {
   html {
     background-color: var(--color-bg);
